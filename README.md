@@ -1,67 +1,99 @@
 # overlay.uz plugin for OBS
 
-The OBS Studio plugin of [overlay.uz](https://overlay.uz), a hosted stream overlay. It adds the overlay.uz docks to
-OBS, links OBS to your overlay.uz account and lets the overlay work with your scenes. The overlay itself runs on
-overlay.uz: the plugin keeps no product secret, only its own device token.
+English · [Русский](README.ru.md)
 
-What it does:
+## What is it?
 
-- adds the overlay.uz docks: before linking, a dock with a **Link** button; after it, native OBS docks (stream,
-  donations, scene, health, totals, FIREWALL, sound) drawn in your OBS theme;
-- keeps one WebSocket link to `app.overlay.uz` with its device token and comes back after a drop;
-- runs only the obs-websocket requests on its whitelist, within their limits, and forwards a filtered set of events;
-- hands the microphone level to the overlay page inside OBS, without a trip over the network.
+This plugin connects your OBS to [overlay.uz](https://overlay.uz), a stream overlay that runs on our site. Once it is
+linked, overlay.uz control panels appear right inside OBS as docks: the stream, donations, the scene, sound and more.
+The overlay can also work with your scenes, so you set things up once on the site.
 
-## Install (Windows, OBS 32 and 33)
+## What you need
 
-1. Close OBS.
-2. Download `overlay-uz-<version>-windows-x64-installer.exe` from the latest
-   [release](../../releases/latest) and run it. The installer is not signed yet: if Windows SmartScreen warns, choose
-   **More info → Run anyway**.
-3. The installer puts the plugin into `%ProgramData%\obs-studio\plugins\overlay-uz\` in the layout your OBS
-   expects and removes an older copy unpacked by hand. Uninstall it from Windows **Apps**.
+- Windows.
+- OBS 32 or 33.
+- An overlay.uz account (by invitation for now).
 
-The zip next to the installer is the same plugin for a manual install: unpack it into
-`C:\ProgramData\obs-studio\plugins\`.
+## How to install
 
-## Link to your account
+1. Download `overlay-uz-<version>-windows-x64-installer.exe` from the [latest release](../../releases/latest).
+2. Close OBS.
+3. Run the installer and follow its steps.
 
-1. Open OBS. In the overlay.uz dock press **Link**: your browser opens overlay.uz.
-2. Sign in if asked, check the OBS and plugin versions in the window and confirm.
-3. The window closes and the docks appear in OBS. Unlink the device from the overlay.uz dashboard.
+The installer is not signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
 
-Confirm only a link you have just started from your own OBS.
+## How to link it to your account
 
-## Build
+1. Open OBS. Find the overlay.uz dock and press **Link**. Your browser opens overlay.uz.
+2. Sign in if asked. Check the OBS and plugin versions in the window and confirm.
+3. The window closes, and the overlay.uz docks appear in OBS.
 
-The plugin is built from the official [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate) against
-OBS 32.0.4 and the Qt 6 of obs-deps 2025-08-23 (`buildspec.json`), so one build loads in OBS 32 and 33.
+Confirm only if you pressed **Link** in your own OBS just now. If someone sends you a link to confirm, do not.
 
-- **Windows x64**: `.github/workflows/build.yml` builds it on a tag `v*` (or by hand), packs the zip, builds the
-  installer with Inno Setup 6 (`installer/overlay-uz.iss`) and creates a draft release with the notes of `RELEASE.md`.
-- **Linux**: a compile check only (no working Linux plugin yet): `bash .github/scripts/build-ubuntu.sh` in Debian 13
-  with Qt 6.8, or `bash .github/scripts/docker-linux-build.sh` in a container.
-- **Core tests** (the code without OBS): `bash src/core/test.sh` with g++ and nlohmann/json
-  (`apt install nlohmann-json3-dev`, or `NLOHMANN_INCLUDE=/path/to/include`).
-- **Format**: `clang-format-19 --dry-run --Werror src/*.cpp src/core/*.cpp src/core/*.hpp src/obs/*.cpp src/obs/*.hpp`.
+## Something is wrong?
 
-This repository is a mirror: the plugin is developed with the rest of overlay.uz and each release lands here as one
-commit with its tag. Code comments are in Russian.
+**The docks did not appear.** Open the **Docks** menu in OBS and turn on the overlay.uz docks. If they are not
+listed, restart OBS. Still nothing: run the installer again.
 
-## License
+**The plugin says there is no connection.** Check your internet. The plugin reconnects by itself after a drop. If
+the dock asks to link again, the device was unlinked in the dashboard: press **Link** again.
+
+**How do I update?** Close OBS, download the new installer from the latest release and run it. Your link stays.
+
+**How do I uninstall?** Windows **Settings → Apps**, find overlay.uz and remove it.
+
+**How do I unlink?** In the overlay.uz dashboard: **Connections → the OBS card → Unlink**. The docks in OBS go back to the **Link**
+button.
+
+## Is it safe?
+
+- The plugin does only the actions in OBS that it is allowed to do. Everything else it refuses.
+- It never reads your stream key and never takes screenshots.
+- It keeps no overlay.uz secrets on your computer. It keeps only its own key for your link, and you can revoke it
+  in the dashboard.
+
+## For developers
+
+### How it is built
+
+- `src/core`: the logic without OBS (the whitelist, limits, the event filter, the native dock's view), with a test
+  next to each module, run with g++.
+- `src/obs`: the part that talks to OBS: the docks in Qt, the link to the server through the libcurl OBS ships, the
+  obs-websocket API.
+
+The plugin comes from the official [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate) and builds
+against OBS 32.0.4 and the Qt 6 of obs-deps 2025-08-23 (`buildspec.json`), so one build loads in OBS 32 and 33.
+
+### Security model
+
+- The plugin dials out to `app.overlay.uz` over one WebSocket with its device token. It opens no port.
+- It runs only the obs-websocket requests on its whitelist, within their argument limits. A request outside the
+  list answers 900, one outside its limits 903. `GetStreamServiceSettings` and `GetSourceScreenshot` are never on the
+  list, so even a broken-into server gets neither the stream key nor a picture of a source.
+- Only listed events leave OBS, filtered so that no other widget's settings go along.
+- The rules live in `src/core` under tests.
+
+### Build
+
+- **Windows x64**: `.github/workflows/build.yml` builds on a tag `v*` (or by hand), packs the zip, builds the
+  installer with Inno Setup 6 (`installer/overlay-uz.iss`) and creates a draft release with the notes of
+  `RELEASE.md`. The zip is the same plugin for a manual install into `C:\ProgramData\obs-studio\plugins\`.
+- **Linux**: a compile check only, there is no working Linux plugin yet. `bash .github/scripts/build-ubuntu.sh` in
+  Debian 13 with Qt 6.8, or `bash .github/scripts/docker-linux-build.sh` in a container.
+
+### Tests and format
+
+- Core tests: `bash src/core/test.sh` with g++ and nlohmann/json (`apt install nlohmann-json3-dev`, or
+  `NLOHMANN_INCLUDE=/path/to/include`).
+- Format: `clang-format-19 --dry-run --Werror src/*.cpp src/core/*.cpp src/core/*.hpp src/obs/*.cpp src/obs/*.hpp`.
+
+### About this repository
+
+This is a mirror. The plugin is developed together with the rest of overlay.uz, and each release lands here as one
+commit with its tag. Issues are welcome. Pull requests are not accepted, because the code lives in the main project.
+
+Code comments are in Russian.
+
+### License
 
 GPL-2.0, as obs-plugintemplate: see `LICENSE`.
-
-## По-русски
-
-Плагин overlay.uz для OBS 32 и 33: добавляет доки overlay.uz и связывает OBS с вашим аккаунтом на
-[overlay.uz](https://overlay.uz).
-
-1. Закройте OBS, скачайте установщик `overlay-uz-<версия>-windows-x64-installer.exe` из последнего
-   [выпуска](../../releases/latest) и запустите. Установщик пока без подписи: если Windows предупредит, нажмите
-   **Подробнее → Выполнить в любом случае**.
-2. Откройте OBS и в доке overlay.uz нажмите **Привязать**, войдите в браузере и подтвердите. Подтверждайте, только
-   если сами только что нажали «Привязать» в своём OBS.
-3. Отвязать устройство можно в панели overlay.uz.
-
-Сборка — в разделе «Build» выше, лицензия — GPL-2.0.
