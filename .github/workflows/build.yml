@@ -1,0 +1,150 @@
+name: Build
+
+# The overlay.uz OBS plugin: core tests, format and a Linux build on every pull request and push to
+# main; on a tag v* the Windows x64 build, its zip, the Inno Setup installer and a draft release
+# with the notes of RELEASE.md. The owner publishes the draft by hand. Nothing is signed yet.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - v*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The code without OBS (src/core/test.sh, g++) and the template's clang-format 19.
+  core:
+    name: Core tests and format
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nlohmann-json and clang-format
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nlohmann-json3-dev clang-format-19
+      - name: Core tests
+        run: bash src/core/test.sh
+      - name: Format
+        run: clang-format-19 --dry-run --Werror src/*.cpp src/core/*.cpp src/core/*.hpp src/obs/*.cpp src/obs/*.hpp
+
+  # A compile and link check against OBS 32.0.4 and Qt 6.8 (debian:13), warnings as errors; no package.
+  linux:
+    name: Build for Linux x86_64
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:13
+    steps:
+      - name: Install tools for checkout and cache
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git zstd
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: bash .github/scripts/install-linux-deps.sh
+      - name: Restore OBS libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: linux-debian13-deps-${{ hashFiles('buildspec.json', '.github/scripts/build-ubuntu.sh') }}
+      - name: Build
+        run: bash .github/scripts/build-ubuntu.sh
+
+  # The template's Windows build and package, then the installer (installer/overlay-uz.iss); a draft
+  # release only on a tag v* whose version is the one in buildspec.json.
+  windows:
+    name: Build for Windows x64
+    needs: core
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the build spec
+        id: spec
+        run: |
+          $BuildSpec = Get-Content -Path buildspec.json -Raw | ConvertFrom-Json
+          "name=$($BuildSpec.name)" >> $env:GITHUB_OUTPUT
+          "version=$($BuildSpec.version)" >> $env:GITHUB_OUTPUT
+      - name: Check the tag against the build spec
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.spec.outputs.version }}
+        run: |
+          if ( $env:TAG -ne "v$env:VERSION" ) {
+            throw "Tag $env:TAG does not match buildspec.json version $env:VERSION"
+          }
+          if ( -not ( Get-Content -Path RELEASE.md | Where-Object { $_ -eq "## $env:VERSION" } ) ) {
+            throw "RELEASE.md has no section ## $env:VERSION"
+          }
+      - name: Restore OBS dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: windows-x64-deps-${{ hashFiles('buildspec.json') }}
+      - name: Build
+        run: .github/scripts/Build-Windows.ps1 -Target x64 -Configuration RelWithDebInfo
+      - name: Package
+        run: .github/scripts/Package-Windows.ps1 -Target x64 -Configuration RelWithDebInfo
+      - name: Build the installer
+        env:
+          NAME: ${{ steps.spec.outputs.name }}
+          VERSION: ${{ steps.spec.outputs.version }}
+        run: |
+          $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if ( -not ( Test-Path $Iscc ) ) {
+            choco install innosetup --no-progress -y
+          }
+          $Source = Resolve-Path "release/RelWithDebInfo/$env:NAME"
+          $Output = Resolve-Path 'release'
+          & $Iscc "/DMyAppVersion=$env:VERSION" "/DSourceDir=$Source" "/DOutputDir=$Output" installer/overlay-uz.iss
+          if ( $LASTEXITCODE -ne 0 ) {
+            throw "ISCC failed with $LASTEXITCODE"
+          }
+      - name: Upload the plugin zip and installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64-${{ github.sha }}
+          path: |
+            release/${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64.zip
+            release/${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64-installer.exe
+          retention-days: 14
+          if-no-files-found: error
+      - name: Create a draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ steps.spec.outputs.name }}
+          VERSION: ${{ steps.spec.outputs.version }}
+        run: |
+          $Take = $false
+          $Section = foreach ( $Line in ( Get-Content -Path RELEASE.md ) ) {
+            if ( $Line -match '^## ' ) { $Take = ( $Line -eq "## $env:VERSION" ); continue }
+            if ( $Take ) { $Line }
+          }
+          $Section -join "`n" | Set-Content -Path release/notes.md
+          gh release create $env:TAG --draft --verify-tag --title "overlay.uz plugin $env:VERSION" --notes-file release/notes.md `
+            "release/$env:NAME-$env:VERSION-windows-x64.zip" `
+            "release/$env:NAME-$env:VERSION-windows-x64-installer.exe"
