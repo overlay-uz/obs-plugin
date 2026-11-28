@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QWidget>
 
+#include "../core/dock_view.hpp"
+
 namespace overlay {
 
 namespace {
@@ -40,7 +42,8 @@ bool ControlsButton::attach(QWidget *main_window, const QString &text, std::func
 		return false;
 	}
 
-	button = new QPushButton(text, frame);
+	// `&` в «Multistream & Vertical» Qt съел бы как подчёркнутую букву кнопки.
+	button = new QPushButton(QString::fromStdString(dock::button_text(text.toStdString())), frame);
 	button->setObjectName(OUR_BUTTON);
 	button->setSizePolicy(settings->sizePolicy());
 	button->setMinimumSize(settings->minimumSize());

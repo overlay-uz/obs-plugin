@@ -21,9 +21,15 @@ const int CARD_PERCENT = 5;       // доля текста в фоне карт�
 const int MUTED_PERCENT = 60;     // доля текста в цвете подписи секции
 const int TRACK_PERCENT = 35;     // доля текста в дорожке выключенного переключателя
 
-/* RULES — таблица с подстановками `@имя@`; цвета и размеры — из `values_of`. */
+/*
+ * RULES — таблица с подстановками `@имя@`; цвета и размеры — из `values_of`.
+ *
+ * Заметки:
+ * - Фона самой панели таблица не трогает: панель дока «Здоровье» — сам виджет дока, и его фон `bg_base` красит тема
+ *   OBS (`OBSDock > QWidget`); прозрачная панель показала бы под собой тёмный фон окна.
+ */
 const char *const RULES = R"(
-QWidget#dock-panel, QWidget#dock-content, QScrollArea#dock-scroll, QScrollArea#dock-scroll > QWidget {
+QWidget#dock-content, QScrollArea#dock-scroll, QScrollArea#dock-scroll > QWidget {
     background: transparent;
 }
 QWidget#dock-section { background: transparent; border: none; border-top: 1px solid @line@; }

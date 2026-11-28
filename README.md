@@ -69,7 +69,7 @@ by hand.
 ### Privacy
 
 This plugin connects to overlay.uz only after you press **Link** in its dock, and stays connected once you confirm the
-link in the overlay.uz dashboard; it streams to the platforms you add in its «Platforms» window. It sends overlay.uz
+link in the overlay.uz dashboard; it streams to the platforms you add in its «Multistream & Vertical» window. It sends overlay.uz
 the state of your OBS (scenes, sources, stream health) and of your streams (which platforms are live, their address
 host and bitrate), never your stream keys; while overlay.uz shows them, also your microphone level and 144 brightness
 numbers of the camera that is on air, never a picture. It does not transfer information to other networked systems

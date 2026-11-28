@@ -11,6 +11,7 @@
 
 #include <obs-module.h>
 
+#include "../core/dock_view.hpp"
 #include "../core/frame.hpp"
 #include "streams_words.hpp"
 #include "targets_window.hpp"
@@ -110,7 +111,10 @@ void Streams::add_tools_item()
 		return;
 	}
 
-	obs_frontend_add_tools_menu_item(obs_module_text("Targets.Menu"), on_tools_menu, this);
+	// `&` в «Multistream & Vertical» Qt съел бы как подчёркнутую букву пункта.
+	std::string label = dock::button_text(obs_module_text("Targets.Menu"));
+
+	obs_frontend_add_tools_menu_item(label.c_str(), on_tools_menu, this);
 }
 
 RoomFlags Streams::flags_now()

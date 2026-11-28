@@ -108,3 +108,9 @@ OVERLAY_TEST(OffSwitchTrackFollowsTheTheme)
 	CHECK(dock::is_light(light_track) != dock::is_light(dark_track));
 	CHECK(dock::hex(dock::switch_track(yami(), true)) == "#2563EB");
 }
+
+OVERLAY_TEST(StyleLeavesTheDockBackgroundToTheTheme)
+{
+	CHECK(!has(dock::ours_style(yami()), "#dock-panel"));
+	CHECK(has(dock::ours_style(yami()), "QWidget#dock-content"));
+}

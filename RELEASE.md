@@ -4,6 +4,26 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.6.5
+
+What changed since 0.6.4.
+
+- **Multistream & Vertical, by one name.** The button in OBS's «Controls» dock now reads «Multistream & Vertical»,
+  like its neighbours «Studio Mode» and «Settings»; the window is «overlay.uz · Multistream & Vertical» and the Tools
+  menu item «overlay.uz: Multistream & Vertical» — the same name as the section in the Health dock.
+- **One background for both docks.** The «overlay.uz · Health» dock now sits on the same theme background as the
+  «overlay.uz» dock, like OBS's own docks.
+
+### Русский
+
+Что изменилось с 0.6.4.
+
+- **Мультистрим и вертикаль — одним именем.** Кнопка в доке OBS «Управление» теперь называется «Мультистрим и
+  вертикаль», как её соседи «Режим студии» и «Настройки»; окно — «overlay.uz · Мультистрим и вертикаль», пункт меню
+  «Сервис» — «overlay.uz: мультистрим и вертикаль»: так же, как раздел в доке «Здоровье».
+- **Один фон у обоих доков.** Док «overlay.uz · Здоровье» лежит на том же фоне темы, что и док «overlay.uz», как доки
+  самого OBS.
+
 ## 0.6.4
 
 Everything since 0.5.2 (0.6.0, 0.6.1, 0.6.2 and 0.6.3 were not published).

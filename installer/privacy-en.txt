@@ -4,7 +4,7 @@
   dashboard: the state of your OBS (scenes, sources, stream health) and of your streams (which platforms are live,
   their address host and bitrate); while overlay.uz shows them, also your microphone level and 144 brightness numbers
   of the camera that is on air, never a picture.
-- To the streaming platforms you add yourself in the plugin's "Platforms" window: your stream, as OBS does.
+- To the streaming platforms you add yourself in the plugin's "Multistream & Vertical" window: your stream, as OBS does.
 
 Your stream keys never leave this PC: the plugin keeps them sealed for your Windows user.
 
