@@ -64,9 +64,21 @@ DockPanel::DockPanel(QWidget *parent, DockActions given) : QWidget(parent), acti
 	link_line->hide();
 	layout->addWidget(link_line);
 
+	QHBoxLayout *also_row = new QHBoxLayout();
+	targets_button = new QPushButton(word("Targets.Button"), this);
+	targets_button->hide();
+
 	also_line = plain_label(this);
 	also_line->hide();
-	layout->addWidget(also_line);
+	also_row->addWidget(also_line, 1);
+	also_row->addWidget(targets_button);
+	layout->addLayout(also_row);
+
+	connect(targets_button, &QPushButton::clicked, this, [this] {
+		if (actions.targets) {
+			actions.targets();
+		}
+	});
 
 	QHBoxLayout *update_row = new QHBoxLayout();
 
@@ -354,6 +366,11 @@ void DockPanel::show_link(LinkState state)
 
 	link_line->setText(word(state == LinkState::Replaced ? "Link.Replaced" : "Link.Lost"));
 	link_line->setVisible(native_page == nullptr || pages->currentWidget() != native_page);
+}
+
+void DockPanel::show_targets(bool shown)
+{
+	targets_button->setVisible(shown);
 }
 
 void DockPanel::show_also(const std::string &line)

@@ -57,3 +57,14 @@ OVERLAY_TEST(PlainButtonIsPlain)
 {
 	CHECK(overlay::dock::button_look(state_of(overlay::dock::Tone::Plain, true)) == Look::Plain);
 }
+
+OVERLAY_TEST(FoldArrowIsTwoThirdsOfTheFontHeight)
+{
+	CHECK(overlay::dock::fold_arrow_size(18) == 12);
+	CHECK(overlay::dock::fold_arrow_size(36) == 24);
+}
+
+OVERLAY_TEST(FoldArrowNeverShrinksBelowSix)
+{
+	CHECK(overlay::dock::fold_arrow_size(4) == 6);
+}

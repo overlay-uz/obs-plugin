@@ -211,23 +211,6 @@ SetupParsed parse_setup(const std::string &data, const AppOrigin &origin)
 	return parsed;
 }
 
-DualParsed parse_dual(const std::string &data)
-{
-	DualParsed parsed;
-	json given = json::parse(data, nullptr, false, false);
-	auto on = given.is_object() ? given.find("on") : given.end();
-
-	if (!given.is_object() || on == given.end() || !on->is_boolean()) {
-		parsed.refusal = "on is not a flag";
-
-		return parsed;
-	}
-
-	parsed.on = on->get<bool>();
-
-	return parsed;
-}
-
 std::vector<setup::Source> sources_of(const Setup &setup)
 {
 	setup::Source background;
@@ -242,6 +225,11 @@ std::vector<setup::Source> sources_of(const Setup &setup)
 	overlay.audio = true;
 
 	return {background, overlay};
+}
+
+bool hidden_in_mixer(const std::string &name)
+{
+	return name == BACKGROUND_NAME || name == OVERLAY_NAME;
 }
 
 std::string browser_settings(const setup::Source &source)

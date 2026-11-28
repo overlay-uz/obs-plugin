@@ -5,9 +5,10 @@
 #include <algorithm>
 
 #include <obs-frontend-api.h>
+#include <plugin-support.h>
 
 #include "../core/frame.hpp"
-#include "ui_call.hpp"
+#include "secret.hpp"
 
 namespace overlay {
 
@@ -16,29 +17,8 @@ namespace {
 using Running = Multistream::Running;
 using multistream::Signal;
 
-const std::chrono::milliseconds UI_WAIT = std::chrono::seconds(5);
-
-Answer done(const std::string &data)
-{
-	Answer answer;
-
-	answer.ready = true;
-	answer.code = SUCCESS_CODE;
-	answer.data = data;
-
-	return answer;
-}
-
-Answer failure(int code, const char *comment)
-{
-	Answer answer;
-
-	answer.ready = true;
-	answer.code = code;
-	answer.comment = comment;
-
-	return answer;
-}
+const int OUTPUT_ERROR = -4;       // OBS_OUTPUT_ERROR: ключ не открылся или выход не создан
+const int OUTPUT_UNSUPPORTED = -6; // OBS_OUTPUT_UNSUPPORTED: площадка не примет кодек или холста нет
 
 void on_start(void *param, calldata_t *)
 {
@@ -125,7 +105,7 @@ void release_task(void *param)
 
 } // namespace
 
-Multistream::Multistream(Store &store) : keys(store) {}
+Multistream::Multistream(Store &given_store) : store(given_store) {}
 
 Multistream::~Multistream()
 {
@@ -137,65 +117,89 @@ void Multistream::start(MultistreamOptions given)
 	options = std::move(given);
 }
 
-stream::StreamHandlers Multistream::handlers()
+void Multistream::take_air(multistream::AirEvent event)
 {
-	stream::StreamHandlers given;
+	air_open = multistream::air_open_after(event);
 
-	given.confirm = [this](const stream::Target &target) {
-		return confirm(target);
-	};
-	given.start = [this](const std::vector<stream::Target> &targets) {
-		return start_targets(targets);
-	};
-	given.stop = [this](const stream::Stop &request) {
-		return stop(request);
-	};
-	given.forget = [this](const stream::Target &target) {
-		return forget(target);
-	};
+	if (multistream::stops_targets(event)) {
+		stop_all(false);
+	}
 
-	return given;
-}
+	if (event == multistream::AirEvent::Started && options.allowed()) {
+		start_on_air();
+	}
 
-Answer Multistream::start_targets(const std::vector<stream::Target> &targets)
-{
-	return ui_call([this, targets] { return start_here(targets); }, UI_WAIT);
+	tell();
 }
 
 /*
- * start_here — старт целей в потоке интерфейса.
+ * start_on_air — старт эфира: включённые цели стартуют заново.
  *
  * Заметки:
- * - Здесь живут кодировщики улучшенного вещания и видео холстов: поток интерфейса их и меняет, так что
- *   на время старта они не исчезнут.
+ * - Выход прошлого эфира, чей стоп ещё не пришёл, гасится и отпускается здесь: иначе быстрый новый старт
+ *   ответил бы `already`, а поздний стоп снял бы цель на весь эфир.
  */
-Answer Multistream::start_here(const std::vector<stream::Target> &targets)
+void Multistream::start_on_air()
 {
-	if (exiting || !air_open || !obs_frontend_streaming_active()) {
-		return failure(stream::STREAM_NOT_RUNNING, "the main stream is not running");
+	std::vector<std::unique_ptr<Running>> leftovers = take([](const Running &) { return true; });
+	std::vector<local::StoredTarget> list = targets();
+
+	for (std::unique_ptr<Running> &one : leftovers) {
+		drop(*one, true);
 	}
 
-	std::vector<multistream::Answered> answers;
+	{
+		std::lock_guard<std::mutex> lock(mutex);
 
-	for (const stream::Target &target : targets) {
-		multistream::Answered answered;
-
-		answered.id = target.id;
-		answered.result = start_one(target);
-		answers.push_back(answered);
+		codes.clear();
 	}
 
-	tell_also();
+	for (const std::string &id : local::on_air_ids(list)) {
+		auto stored = std::find_if(list.begin(), list.end(),
+					   [&id](const local::StoredTarget &one) { return one.id == id; });
 
-	return done(multistream::start_answer(answers));
+		start_stored(*stored);
+	}
+}
+
+std::vector<local::StoredTarget> Multistream::targets()
+{
+	return store.config().targets;
+}
+
+/* start_stored — ключ из печати на миг старта; не открылся — цель `failed`. */
+void Multistream::start_stored(const local::StoredTarget &stored)
+{
+	std::string key = unseal(stored.sealed_key);
+
+	if (!stream::is_key(key)) {
+		wipe(key);
+		note_code(stored.id, OUTPUT_ERROR);
+
+		return;
+	}
+
+	stream::Target target = local::target_of(stored, key);
+	multistream::Result result = start_one(target);
+
+	wipe(key);
+	wipe(target.key);
+
+	if (result == multistream::Result::Codec || result == multistream::Result::Canvas) {
+		note_code(stored.id, OUTPUT_UNSUPPORTED);
+	} else if (result == multistream::Result::Failed) {
+		note_code_unless_known(stored.id, OUTPUT_ERROR);
+	}
+
+	obs_log(LOG_INFO, "multistream target %s: %s", stored.id.c_str(), multistream::result_word(result));
 }
 
 /*
- * start_one — одна цель: проверки плана, выход, старт.
+ * start_one — одна цель: проверки плана, выход, старт; только поток интерфейса.
  *
  * Заметки:
- * - Цель с тем же id, что уже остановилась, отпускается здесь же: её задача отпускания потом ничего не
- *   найдёт.
+ * - Здесь живут кодировщики улучшенного вещания и видео холстов: поток интерфейса их и меняет.
+ * - Цель с тем же id, что уже остановилась, отпускается здесь же: её задача отпускания ничего не найдёт.
  */
 multistream::Result Multistream::start_one(const stream::Target &target)
 {
@@ -208,13 +212,15 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 		facts.running = known != running.end() && multistream::is_going(known->second->state);
 	}
 
-	facts.confirmed = keys.allowed(keys.fingerprint(stream::print_of(target)));
+	if (exiting || !air_open || !obs_frontend_streaming_active()) {
+		return multistream::Result::Failed;
+	}
 
 	video_t *canvas_video = target.canvas == stream::Canvas::Vertical ? options.vertical_video() : nullptr;
 
 	facts.canvas_ready = target.canvas == stream::Canvas::Main || canvas_video != nullptr;
 
-	if (facts.running || !facts.confirmed || !facts.canvas_ready) {
+	if (facts.running || !facts.canvas_ready) {
 		return multistream::start_step(facts);
 	}
 
@@ -259,13 +265,12 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 
 		stale = std::move(running[target.id]);
 		running[target.id] = std::move(fresh);
+		codes.erase(target.id);
 	}
 
 	if (stale != nullptr) {
 		drop(*stale, false);
 	}
-
-	tell(*started, false, 0);
 
 	if (obs_output_start(started->output.output)) {
 		return multistream::Result::Started;
@@ -280,20 +285,39 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 	return multistream::Result::Failed;
 }
 
-Answer Multistream::stop(const stream::Stop &request)
+/* stop_one — погасить цель сразу и отпустить: правка в эфире перезапускает её тут же. */
+void Multistream::stop_one(const std::string &id)
 {
-	std::vector<std::string> stopped;
+	std::vector<std::unique_ptr<Running>> taken = take([&id](const Running &one) { return one.id == id; });
+
+	for (std::unique_ptr<Running> &one : taken) {
+		drop(*one, true);
+	}
+}
+
+void Multistream::stop_all(bool now)
+{
+	exiting = exiting || now;
+
+	if (now) {
+		std::vector<std::unique_ptr<Running>> all = take([](const Running &) { return true; });
+
+		for (std::unique_ptr<Running> &one : all) {
+			drop(*one, true);
+		}
+
+		tell();
+
+		return;
+	}
+
 	std::vector<obs_output_t *> outputs;
 
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 
 		for (auto &entry : running) {
-			bool named = request.all || std::find(request.ids.begin(), request.ids.end(), entry.first) !=
-							    request.ids.end();
-
-			if (named && multistream::is_going(entry.second->state)) {
-				stopped.push_back(entry.first);
+			if (multistream::is_going(entry.second->state)) {
 				outputs.push_back(obs_output_get_ref(entry.second->output.output));
 			}
 		}
@@ -303,44 +327,6 @@ Answer Multistream::stop(const stream::Stop &request)
 		obs_output_stop(output);
 		obs_output_release(output);
 	}
-
-	return done(multistream::stop_answer(stopped));
-}
-
-void Multistream::take_air(multistream::AirEvent event)
-{
-	air_open = multistream::air_open_after(event);
-
-	if (multistream::stops_targets(event)) {
-		stop_all(false);
-	}
-}
-
-void Multistream::forget_all()
-{
-	keys.forget_all();
-	stop_all(false);
-}
-
-void Multistream::stop_all(bool now)
-{
-	if (!now) {
-		stream::Stop every;
-
-		stop(every);
-
-		return;
-	}
-
-	exiting = true;
-
-	std::vector<std::unique_ptr<Running>> all = take([](const Running &) { return true; });
-
-	for (std::unique_ptr<Running> &one : all) {
-		drop(*one, true);
-	}
-
-	tell_also();
 }
 
 void Multistream::stop_canvas(stream::Canvas canvas)
@@ -350,16 +336,15 @@ void Multistream::stop_canvas(stream::Canvas canvas)
 
 	for (std::unique_ptr<Running> &one : taken) {
 		drop(*one, true);
-		one->state = multistream::State::Stopped;
-		tell(*one, false, 0);
+		note_code(one->id, OUTPUT_UNSUPPORTED);
 	}
 
-	tell_also();
+	tell();
 }
 
 void Multistream::tick()
 {
-	std::vector<multistream::Entry> entries;
+	bool sampled = false;
 	Clock::time_point now = Clock::now();
 
 	{
@@ -367,53 +352,46 @@ void Multistream::tick()
 
 		for (auto &entry : running) {
 			Running &one = *entry.second;
+			bool live = one.state == multistream::State::Live;
+			int kbps = live ? one.meter.sample(obs_output_get_total_bytes(one.output.output), now) : -1;
 
-			if (one.state != multistream::State::Live) {
-				continue;
-			}
-
-			multistream::Entry row;
-
-			row.id = one.id;
-			row.state = one.state;
-			row.kbps = one.meter.sample(obs_output_get_total_bytes(one.output.output), now);
-
-			if (row.kbps >= 0) {
-				entries.push_back(row);
+			if (kbps >= 0) {
+				one.kbps = kbps;
+				sampled = true;
 			}
 		}
 	}
 
-	if (!entries.empty()) {
-		options.event(stream::STATE_EVENT, multistream::state_data(entries));
+	if (sampled) {
+		tell();
 	}
 }
 
-void Multistream::tell_state()
+std::vector<local::Row> Multistream::rows()
 {
-	std::vector<multistream::Entry> entries;
+	std::vector<local::Row> rows;
+	std::vector<local::StoredTarget> list = targets();
+	std::lock_guard<std::mutex> lock(mutex);
 
-	{
-		std::lock_guard<std::mutex> lock(mutex);
+	for (const local::StoredTarget &target : list) {
+		local::Row row;
+		auto known = running.find(target.id);
+		auto code = codes.find(target.id);
 
-		for (auto &entry : running) {
-			multistream::Entry row;
-
-			row.id = entry.first;
-			row.state = entry.second->state;
-			entries.push_back(row);
-		}
+		row.target = target;
+		row.live.running = known != running.end();
+		row.live.state = row.live.running ? known->second->state : multistream::State::Stopped;
+		row.live.kbps = row.live.running && row.live.state == multistream::State::Live ? known->second->kbps
+											       : -1;
+		row.live.code = code != codes.end() ? code->second : 0;
+		rows.push_back(row);
 	}
 
-	if (!entries.empty()) {
-		options.event(stream::STATE_EVENT, multistream::state_data(entries));
-	}
+	return rows;
 }
 
 void Multistream::on_signal(Running *signalled, multistream::Signal signal, int code)
 {
-	multistream::Entry row;
-
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		auto known = running.find(signalled->id);
@@ -423,14 +401,13 @@ void Multistream::on_signal(Running *signalled, multistream::Signal signal, int 
 		}
 
 		signalled->state = multistream::next_state(signal, code);
-		row.id = signalled->id;
-		row.state = signalled->state;
-		row.has_code = signal == Signal::Stop;
-		row.code = code;
+
+		if (signal == Signal::Stop && code != 0) {
+			codes[signalled->id] = code;
+		}
 	}
 
-	options.event(stream::STATE_EVENT, multistream::state_data({row}));
-	tell_also();
+	tell();
 
 	if (signal == Signal::Stop) {
 		obs_queue_task(OBS_TASK_UI, release_task, new Ticket{this, signalled, alive}, false);
@@ -445,6 +422,8 @@ void Multistream::release_stopped(Running *stopped)
 	for (std::unique_ptr<Running> &one : taken) {
 		drop(*one, false);
 	}
+
+	tell();
 }
 
 std::vector<std::unique_ptr<Running>> Multistream::take(const std::function<bool(const Running &running)> &which)
@@ -464,33 +443,52 @@ std::vector<std::unique_ptr<Running>> Multistream::take(const std::function<bool
 	return taken;
 }
 
-void Multistream::tell(const Running &one, bool has_code, int code)
+void Multistream::note_code(const std::string &id, int code)
 {
-	multistream::Entry row;
+	std::lock_guard<std::mutex> lock(mutex);
 
-	row.id = one.id;
-	row.state = one.state;
-	row.has_code = has_code;
-	row.code = code;
-
-	options.event(stream::STATE_EVENT, multistream::state_data({row}));
+	codes[id] = code;
 }
 
-void Multistream::tell_also()
+/* note_code_unless_known — код отказа, если стоп выхода не назвал свой: настоящий код OBS важнее. */
+void Multistream::note_code_unless_known(const std::string &id, int code)
 {
-	std::vector<std::string> names;
+	std::lock_guard<std::mutex> lock(mutex);
+
+	codes.emplace(id, code);
+}
+
+/* forget_code — цель сохранена заново или удалена: прошлый отказ к ней больше не относится. */
+void Multistream::forget_code(const std::string &id)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	codes.erase(id);
+}
+
+/* tell — состояние сменилось: строка «Идёт также на» и событие серверу. */
+void Multistream::tell()
+{
+	std::vector<multistream::Output> outputs;
 
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 
 		for (auto &entry : running) {
-			if (multistream::is_going(entry.second->state)) {
-				names.push_back(entry.second->name);
-			}
+			multistream::Output output;
+
+			output.name = entry.second->name;
+			output.vertical = entry.second->canvas == stream::Canvas::Vertical;
+			output.state = entry.second->state;
+			outputs.push_back(output);
 		}
 	}
 
-	options.also(multistream::also_line(names));
+	options.also(multistream::also_line(outputs));
+
+	if (options.changed) {
+		options.changed();
+	}
 }
 
 } // namespace overlay

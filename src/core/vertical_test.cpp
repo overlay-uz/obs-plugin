@@ -283,12 +283,6 @@ OVERLAY_TEST(DualWordFollowsTheProfile)
 	CHECK(std::string(vertical::dual_word(facts)) == "unavailable");
 }
 
-OVERLAY_TEST(DualParseTakesOnlyAFlag)
-{
-	CHECK(vertical::parse_dual(R"({"on":true})").on);
-	CHECK(!vertical::parse_dual(R"({"on":1})").refusal.empty());
-}
-
 OVERLAY_TEST(StateKeepsOnlyItsFourFields)
 {
 	std::string given = R"({"canvas":"ready","on":true,"dualFormat":"on","scene":true,"url":"https://x/?key=k"})";
@@ -330,4 +324,13 @@ OVERLAY_TEST(DualPlanOffWithNothingOursWritesNothing)
 	facts.extra_canvas = "foreign";
 
 	CHECK(!vertical::plan_writes(facts, vertical::dual_plan(facts)));
+}
+
+OVERLAY_TEST(OnlyTheVerticalBrowsersHideFromTheMixer)
+{
+	CHECK(vertical::hidden_in_mixer("Overlay · Вертикаль · Фон"));
+	CHECK(vertical::hidden_in_mixer("Overlay · Вертикаль · Оверлей"));
+	CHECK(!vertical::hidden_in_mixer("Overlay · Фон"));
+	CHECK(!vertical::hidden_in_mixer("Overlay · Оверлей"));
+	CHECK(!vertical::hidden_in_mixer("Mic/Aux"));
 }

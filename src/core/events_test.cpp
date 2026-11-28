@@ -57,7 +57,6 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 		"InputSettingsChanged",
 		"StreamStateChanged",
 		"OverlaySceneItemMoved",
-		"OverlayMultistreamConfirmed",
 		"OverlayMultistreamState",
 		"OverlayVerticalState",
 	};
@@ -278,20 +277,25 @@ OVERLAY_TEST(AMoveAndATransformOfOneItemDoNotHoldEachOther)
 OVERLAY_TEST(MultistreamStateLeavesWithItsFieldsOnly)
 {
 	overlay::EventFilter filter(production());
-	std::string data = R"({"targets":[{"id":"yt","state":"failed","code":-2,"error":"rtmp://x/key"}]})";
+	std::string data =
+		R"({"targets":[{"id":"t1","platform":"custom","label":"live.example","canvas":"main",)"
+		R"("enabled":true,"state":"failed","code":"OBS_OUTPUT_CONNECT_FAILED","key":"SECRET",)"
+		R"("url":"rtmp://live.example/app"}],"dualFormat":{"on":false},"youtubeVerticalAlone":false})";
 
 	std::vector<std::string> frames = filter.take("OverlayMultistreamState", data, overlay::Clock::now());
 
 	CHECK(frames.size() == 1);
-	CHECK(frames[0].find("error") == std::string::npos);
-	CHECK(frames[0].find("\"code\":-2") != std::string::npos);
+	CHECK(frames[0].find("SECRET") == std::string::npos);
+	CHECK(frames[0].find("rtmp") == std::string::npos);
+	CHECK(frames[0].find("OBS_OUTPUT_CONNECT_FAILED") != std::string::npos);
 }
 
 OVERLAY_TEST(CrookedOwnEventStaysInObs)
 {
 	overlay::EventFilter filter(production());
 
-	CHECK(filter.take("OverlayMultistreamConfirmed", R"({"id":"yt"})", overlay::Clock::now()).empty());
+	CHECK(filter.take("OverlayMultistreamConfirmed", R"({"id":"yt","confirmed":true})", overlay::Clock::now())
+		      .empty());
 	CHECK(filter.take("OverlayMultistreamState", "[]", overlay::Clock::now()).empty());
 }
 

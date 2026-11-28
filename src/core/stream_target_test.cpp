@@ -2,93 +2,37 @@
 
 #include "stream_target.hpp"
 
-#include <nlohmann/json.hpp>
-
 #include "testing.hpp"
 
 namespace {
 
-using nlohmann::json;
 namespace stream = overlay::stream;
-
-json youtube(const std::string &id)
-{
-	return {
-		{"id", id},
-		{"platform", "youtube"},
-		{"key", "abcd-efgh-k3F9"},
-		{"canvas", "main"},
-	};
-}
-
-json custom(const std::string &id, const std::string &url)
-{
-	return {
-		{"id", id}, {"platform", "custom"}, {"url", url}, {"key", "sk_live_1234"}, {"canvas", "vertical"},
-	};
-}
-
-std::string start_of(const json &targets)
-{
-	return json({{"targets", targets}}).dump();
-}
 
 } // namespace
 
-OVERLAY_TEST(ConfirmTakesAYouTubeTargetWithThePluginsOwnUrl)
-{
-	json data = youtube("yt-1");
-
-	data["url"] = "rtmp://evil.example/live";
-
-	stream::Confirm confirm = stream::parse_confirm(data.dump());
-
-	CHECK(confirm.refusal.empty());
-	CHECK(confirm.target.id == "yt-1");
-	CHECK(confirm.target.platform == stream::Platform::YouTube);
-	CHECK(confirm.target.url == stream::YOUTUBE_URL);
-	CHECK(confirm.target.key == "abcd-efgh-k3F9");
-}
-
-OVERLAY_TEST(ConfirmTakesACustomRtmpsTarget)
-{
-	stream::Confirm confirm = stream::parse_confirm(custom("kick", "rtmps://live.example:443/app").dump());
-
-	CHECK(confirm.refusal.empty());
-	CHECK(confirm.target.url == "rtmps://live.example:443/app");
-}
-
-OVERLAY_TEST(TargetRefusesAnIdOutsideItsPattern)
+OVERLAY_TEST(IdFollowsItsPattern)
 {
 	for (const std::string &id :
 	     {std::string(""), std::string("Upper"), std::string("a_b"), std::string(33, 'a')}) {
-		stream::Confirm confirm = stream::parse_confirm(youtube(id).dump());
-
-		CHECK(!confirm.refusal.empty());
+		CHECK(!stream::is_id(id));
 	}
 
-	CHECK(stream::parse_confirm(youtube(std::string(32, 'a')).dump()).refusal.empty());
+	CHECK(stream::is_id(std::string(32, 'a')));
+	CHECK(stream::is_id("t-1"));
 }
 
-OVERLAY_TEST(TargetRefusesAKeyThatIsNotPrintableAsciiWithin512Bytes)
+OVERLAY_TEST(KeyIsPrintableAsciiWithin512Bytes)
 {
 	for (const std::string &key : {std::string(""), std::string("a b"), std::string("a\nb"),
 				       std::string("\xd0\xba\xd0\xbb"), std::string(513, 'k')}) {
-		json data = youtube("yt");
-
-		data["key"] = key;
-
-		CHECK(!stream::parse_confirm(data.dump()).refusal.empty());
+		CHECK(!stream::is_key(key));
 	}
 
-	json longest = youtube("yt");
-
-	longest["key"] = std::string(512, 'k');
-
-	CHECK(stream::parse_confirm(longest.dump()).refusal.empty());
+	CHECK(stream::is_key(std::string(512, 'k')));
+	CHECK(stream::is_key("abcd-efgh-k3F9"));
 }
 
-OVERLAY_TEST(TargetRefusesACustomUrlThatIsNotCleanRtmp)
+OVERLAY_TEST(CustomUrlIsCleanRtmpWithAPlainHost)
 {
 	const char *bad[] = {
 		"https://live.example/app",
@@ -99,98 +43,34 @@ OVERLAY_TEST(TargetRefusesACustomUrlThatIsNotCleanRtmp)
 		"srt://live.example:9000",
 		"rtmp://live.example\\x/app",
 		"",
+		"rtmp://youtube.com#.evil.example/x",
+		"rtmp://[::1]/app",
+		"rtmp://live.example:99999x/app",
+		"rtmp://live_example/app",
+		"rtmp://-live.example/app",
+		"rtmp://live.example:/app",
+		"rtmp://live.example?x=1/app",
+		"rtmp://live.example/app#x",
 	};
 
 	for (const char *url : bad) {
-		CHECK(!stream::parse_confirm(custom("c", url).dump()).refusal.empty());
+		CHECK(!stream::is_custom_url(url));
 	}
 
 	std::string longest = "rtmp://live.example/" + std::string(512 - 20, 'a');
 
-	CHECK(stream::parse_confirm(custom("c", longest).dump()).refusal.empty());
-	CHECK(!stream::parse_confirm(custom("c", longest + "a").dump()).refusal.empty());
-}
-
-OVERLAY_TEST(TargetRefusesAnUnknownPlatform)
-{
-	json data = youtube("tw");
-
-	data["platform"] = "twitch";
-
-	CHECK(!stream::parse_confirm(data.dump()).refusal.empty());
-}
-
-OVERLAY_TEST(StartTakesUpToFourTargetsWithTheirCanvas)
-{
-	json targets = {youtube("a"), youtube("b"), custom("c", "rtmp://live.example/app"), youtube("d")};
-
-	stream::Start start = stream::parse_start(start_of(targets));
-
-	CHECK(start.refusal.empty());
-	CHECK(start.targets.size() == 4);
-	CHECK(start.targets[2].canvas == stream::Canvas::Vertical);
-	CHECK(start.targets[0].canvas == stream::Canvas::Main);
-}
-
-OVERLAY_TEST(StartRefusesMoreThanFourTargets)
-{
-	json targets = {youtube("a"), youtube("b"), youtube("c"), youtube("d"), youtube("e")};
-
-	stream::Start start = stream::parse_start(start_of(targets));
-
-	CHECK(!start.refusal.empty());
-	CHECK(start.targets.empty());
-}
-
-OVERLAY_TEST(StartRefusesAnEmptyListARepeatedIdAndAMissingCanvas)
-{
-	json missing = youtube("a");
-
-	missing.erase("canvas");
-
-	CHECK(!stream::parse_start(start_of(json::array())).refusal.empty());
-	CHECK(!stream::parse_start(start_of({youtube("a"), youtube("a")})).refusal.empty());
-	CHECK(!stream::parse_start(start_of({missing})).refusal.empty());
-	CHECK(!stream::parse_start("{}").refusal.empty());
-}
-
-OVERLAY_TEST(StartRefusesTheWholeListForOneBadTarget)
-{
-	json bad = youtube("b");
-
-	bad["key"] = "";
-
-	stream::Start start = stream::parse_start(start_of({youtube("a"), bad}));
-
-	CHECK(!start.refusal.empty());
-	CHECK(start.targets.empty());
-}
-
-OVERLAY_TEST(StopWithoutIdsStopsAll)
-{
-	stream::Stop stop = stream::parse_stop("{}");
-
-	CHECK(stop.refusal.empty());
-	CHECK(stop.all);
-}
-
-OVERLAY_TEST(StopTakesTheNamedIdsOnly)
-{
-	stream::Stop stop = stream::parse_stop(R"({"ids":["a","b-2"]})");
-
-	CHECK(stop.refusal.empty());
-	CHECK(!stop.all);
-	CHECK(stop.ids.size() == 2);
-	CHECK(!stream::parse_stop(R"({"ids":["A"]})").refusal.empty());
-	CHECK(!stream::parse_stop(R"({"ids":"a"})").refusal.empty());
-	CHECK(!stream::parse_stop(R"({"ids":["a","b","c","d","e"]})").refusal.empty());
+	CHECK(stream::is_custom_url(longest));
+	CHECK(!stream::is_custom_url(longest + "a"));
+	CHECK(stream::is_custom_url("rtmps://Live.Example:443/app"));
 }
 
 OVERLAY_TEST(HostOfShowsTheHostWithoutPortOrPath)
 {
 	CHECK(stream::host_of(stream::YOUTUBE_URL) == "a.rtmps.youtube.com");
 	CHECK(stream::host_of("rtmp://Live.Example/app/x") == "live.example");
-	CHECK(stream::host_of("https://live.example/") == "");
+	CHECK(stream::host_of("rtmps://Live.Example:443/app") == "live.example");
+	CHECK(stream::host_of("rtmp://youtube.com#.evil.example/x").empty());
+	CHECK(stream::host_of("https://live.example/").empty());
 }
 
 OVERLAY_TEST(KeyHintIsTheLastFourSigns)
@@ -201,7 +81,9 @@ OVERLAY_TEST(KeyHintIsTheLastFourSigns)
 
 OVERLAY_TEST(ShownNameIsYouTubeOrTheHost)
 {
-	stream::Target target = stream::parse_confirm(custom("c", "rtmp://live.example/app").dump()).target;
+	stream::Target target;
+
+	target.url = "rtmp://live.example/app";
 
 	CHECK(stream::shown_name(target) == "live.example");
 
@@ -219,52 +101,10 @@ OVERLAY_TEST(CodecFitsOnlyWhatThePlatformTakes)
 	CHECK(!stream::codec_fits(stream::Platform::Custom, ""));
 }
 
-OVERLAY_TEST(ConfirmNeedsTheCanvas)
+OVERLAY_TEST(CanvasAndPlatformWordsAreTheWireWords)
 {
-	json data = youtube("yt");
-
-	data.erase("canvas");
-
-	CHECK(!stream::parse_confirm(data.dump()).refusal.empty());
-	CHECK(stream::parse_confirm(custom("c", "rtmp://live.example/app").dump()).target.canvas ==
-	      stream::Canvas::Vertical);
-}
-
-OVERLAY_TEST(PrintOfCarriesTheCanvasWord)
-{
-	stream::Target target = stream::parse_confirm(custom("c", "rtmp://live.example/app").dump()).target;
-
-	CHECK(stream::print_of(target).canvas == "vertical");
-	CHECK(stream::print_of(target).url == "rtmp://live.example/app");
-}
-
-OVERLAY_TEST(CustomUrlTakesOnlyAPlainHostAndPort)
-{
-	const char *bad[] = {
-		"rtmp://youtube.com#.evil.example/x", "rtmp://[::1]/app",
-		"rtmp://live.example:99999x/app",     "rtmp://live_example/app",
-		"rtmp://-live.example/app",           "rtmp://live.example:/app",
-		"rtmp://live.example?x=1/app",        "rtmp://live.example/app#x",
-	};
-
-	for (const char *url : bad) {
-		CHECK(!stream::parse_confirm(custom("c", url).dump()).refusal.empty());
-	}
-
-	CHECK(stream::parse_confirm(custom("c", "rtmps://Live.Example:443/app").dump()).refusal.empty());
-	CHECK(stream::host_of("rtmps://Live.Example:443/app") == "live.example");
-	CHECK(stream::host_of("rtmp://youtube.com#.evil.example/x").empty());
-}
-
-OVERLAY_TEST(ForgetTakesATargetWithoutAnId)
-{
-	json data = youtube("yt");
-
-	data.erase("id");
-
-	stream::Confirm forget = stream::parse_forget(data.dump());
-
-	CHECK(forget.refusal.empty());
-	CHECK(forget.target.url == stream::YOUTUBE_URL);
-	CHECK(!stream::parse_forget(R"({"platform":"youtube","key":"k"})").refusal.empty());
+	CHECK(std::string(stream::canvas_word(stream::Canvas::Vertical)) == "vertical");
+	CHECK(std::string(stream::canvas_word(stream::Canvas::Main)) == "main");
+	CHECK(std::string(stream::platform_word(stream::Platform::YouTube)) == "youtube");
+	CHECK(std::string(stream::platform_word(stream::Platform::Custom)) == "custom");
 }

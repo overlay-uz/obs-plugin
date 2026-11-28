@@ -2,6 +2,8 @@
 
 #include "dock_look.hpp"
 
+#include <algorithm>
+
 namespace overlay::dock {
 
 Look button_look(const ButtonState &state)
@@ -15,6 +17,13 @@ Look button_look(const ButtonState &state)
 	}
 
 	return state.active ? Look::Primary : Look::Plain;
+}
+
+int fold_arrow_size(int font_height)
+{
+	const int smallest = 6;
+
+	return std::max(smallest, (font_height * 2 + 1) / 3);
 }
 
 } // namespace overlay::dock

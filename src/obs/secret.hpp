@@ -17,6 +17,9 @@ namespace overlay {
 /* seal — текст → печать (base64); не вышло — пусто. */
 std::string seal(const std::string &plain);
 
+/* wipe — стереть открытый текст в памяти: `SecureZeroMemory` в Windows, иначе запись, которую не выкинет компилятор. */
+void wipe(std::string &text);
+
 /* unseal — печать (base64) → текст; не вышло — пусто. */
 std::string unseal(const std::string &sealed);
 

@@ -10,6 +10,7 @@
 #include "config.hpp"
 #include "events.hpp"
 #include "frame.hpp"
+#include "stream_target.hpp"
 
 namespace overlay {
 
@@ -21,7 +22,7 @@ const size_t VERSION_LIMIT = 32;
 const size_t UUID_LIMIT = 64;
 const size_t CODE_LIMIT = 16;
 const size_t URL_LIMIT = 2048;
-const int MULTISTREAM_VERSION = 1; // контракт мультистрима в hello: растёт с новым видом цели
+const int MULTISTREAM_VERSION = 2; // цели и ключи — в OBS, серверу — только состояние (`local`)
 const int VERTICAL_VERSION = 1;    // контракт вертикали в hello
 
 Answer done(const std::string &data)
@@ -189,11 +190,11 @@ const std::vector<std::string> &own_requests()
 {
 	static const std::vector<std::string> names = [] {
 		std::vector<std::string> list = {
-			"OverlayDock", "OverlayMic", "OverlayNotice", "OverlayCameraShot", "OverlaySetupScene",
+			"OverlayDock",       "OverlayMic",        "OverlayNotice",
+			"OverlayCameraShot", "OverlaySetupScene", ROOM_FLAGS_REQUEST,
 		};
 
 		list.insert(list.end(), dock::request_names().begin(), dock::request_names().end());
-		list.insert(list.end(), stream::request_names().begin(), stream::request_names().end());
 		list.insert(list.end(), vertical::request_names().begin(), vertical::request_names().end());
 
 		return list;
@@ -227,10 +228,6 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
 		return dock::handle_request({type, request.data}, handlers.native);
 	}
 
-	if (stream::is_stream_request(type)) {
-		return stream::handle_request({type, request.data}, handlers.streams);
-	}
-
 	if (vertical::is_vertical_request(type)) {
 		return vertical::handle_request({type, request.data, origin}, handlers.verticals);
 	}
@@ -249,6 +246,12 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
 
 	if (type == setup::REQUEST) {
 		return run_setup(request.data, origin, handlers);
+	}
+
+	if (type == ROOM_FLAGS_REQUEST) {
+		handlers.room_flags(read_room_flags(parsed));
+
+		return done("{}");
 	}
 
 	return run_shot(parsed, handlers);
@@ -282,8 +285,7 @@ std::string hello_data(const HelloFacts &facts)
 		{"requests", own_requests()},
 		{"whitelist", WHITELIST_VERSION},
 		{"locale", facts.locale},
-		{"events",
-		 json::array({MOVED_EVENT, stream::CONFIRMED_EVENT, stream::STATE_EVENT, vertical::STATE_EVENT})},
+		{"events", json::array({MOVED_EVENT, stream::STATE_EVENT, vertical::STATE_EVENT})},
 		{"dock",
 		 {
 			 {"version", dock::DOCK_VERSION},
@@ -292,7 +294,7 @@ std::string hello_data(const HelloFacts &facts)
 		{"multistream",
 		 {
 			 {"version", MULTISTREAM_VERSION},
-			 {"kinds", {"youtube", "custom"}},
+			 {"local", true},
 		 }},
 		{"vertical",
 		 {

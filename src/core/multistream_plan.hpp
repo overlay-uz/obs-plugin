@@ -15,22 +15,21 @@ namespace overlay::multistream {
  * состоянии и что из этого уходит на сервер.
  *
  * Заметки:
- * - Цель стартует, только если она не идёт, её отпечаток разрешён в окне, холст есть и площадка
- *   примет кодек: всё это решается здесь до первого вызова libobs.
- * - На сервер уходят только id, слово состояния, код `OBS_OUTPUT_*` и кбит/с: текста ошибки OBS нет,
- *   в нём бывает адрес.
+ * - Цель стартует, только если она не идёт, холст есть и площадка примет кодек: всё это решается
+ *   здесь до первого вызова libobs.
+ * - На сервер уходят только id, слово состояния, код `OBS_OUTPUT_*` и кбит/с (`local::state_data`):
+ *   текста ошибки OBS нет, в нём бывает адрес.
  */
 
-/* Result — итог старта одной цели, слово ответа `OverlayMultistreamStart`. */
-enum class Result { Started, Already, Unconfirmed, Codec, Canvas, Failed };
+/* Result — итог старта одной цели. */
+enum class Result { Started, Already, Codec, Canvas, Failed };
 
-/* result_word — `started`, `already`, `unconfirmed`, `codec`, `canvas` или `failed`. */
+/* result_word — `started`, `already`, `codec`, `canvas` или `failed`: для журнала OBS. */
 const char *result_word(Result result);
 
 /* StepFacts — что известно о цели до старта; `codec_fits` — о кодировщике, который она возьмёт. */
 struct StepFacts {
 	bool running = false;
-	bool confirmed = false;
 	bool canvas_ready = true;
 	bool codec_fits = true;
 };
@@ -81,9 +80,6 @@ enum class Signal { Start, Stop, Reconnect, ReconnectSuccess };
 /* next_state — состояние после сигнала; `stop` с кодом 0 — `stopped`, с другим — `failed`. */
 State next_state(Signal signal, int code);
 
-/* state_word — слово состояния на проводе. */
-const char *state_word(State state);
-
 /* AirEvent — событие основного эфира OBS: `STREAMING_STARTED`, `…_STOPPING`, `…_STOPPED`. */
 enum class AirEvent { Started, Stopping, Stopped };
 
@@ -122,41 +118,21 @@ private:
 	Clock::time_point last_at;
 };
 
-/* Entry — строка `OverlayMultistreamState`: код и кбит/с — только когда есть (`has_*`). */
-struct Entry {
-	std::string id;
+/* Output — наш выход для строки «Идёт также на»: имя из разбора плагина, холст и состояние. */
+struct Output {
+	std::string name;
+	bool vertical = false;
 	State state = State::Starting;
-	bool has_code = false;
-	int code = 0;
-	int kbps = -1;
 };
-
-/* state_data — данные `OverlayMultistreamState`: `{targets: [{id, state, code?, kbps?}]}`. */
-std::string state_data(const std::vector<Entry> &entries);
-
-/* confirmed_data — данные `OverlayMultistreamConfirmed`: `{id, confirmed}`. */
-std::string confirmed_data(const std::string &id, bool confirmed);
-
-/* Answered — ответ старта по одной цели. */
-struct Answered {
-	std::string id;
-	Result result = Result::Failed;
-};
-
-/* start_answer — `{targets: [{id, result}]}`. */
-std::string start_answer(const std::vector<Answered> &answers);
-
-/* stop_answer — `{stopped: [id]}`. */
-std::string stop_answer(const std::vector<std::string> &ids);
 
 /*
- * clean_state, clean_confirmed — данные своих событий на пути к серверу: только `id`, `state`,
- * `code`, `kbps` и `confirmed` нужного вида; кривые — пусто, событие не уходит.
+ * also_line — «YouTube 16:9, YouTube 9:16, live.example 16:9»: только выходы, что сейчас шлют (`live`),
+ * каждый со своим холстом, без повторов, в порядке прихода.
+ *
+ * Заметки:
+ * - Строка — из состояния выходов самого плагина, не из слов сервера: стример видит, куда уходит его
+ *   видео. Цель, что стартует, переподключается или погашена, в ней не стоит.
  */
-std::string clean_state(const std::string &data);
-std::string clean_confirmed(const std::string &data);
-
-/* also_line — «YouTube, live.example»: имена идущих целей без повторов, в порядке прихода. */
-std::string also_line(const std::vector<std::string> &names);
+std::string also_line(const std::vector<Output> &outputs);
 
 } // namespace overlay::multistream

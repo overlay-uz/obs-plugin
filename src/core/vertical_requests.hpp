@@ -13,7 +13,7 @@
 namespace overlay::vertical {
 
 /*
- * Свои запросы вертикали: `OverlayVerticalSetup` и `OverlayVerticalDualFormat`.
+ * Свой запрос вертикали: `OverlayVerticalSetup`; двойной формат — в окне плагина «Площадки».
  *
  * Заметки:
  * - Поток запросов только разбирает и проверяет; холст, сцену и профиль трогает обработчик плагина.
@@ -22,7 +22,6 @@ namespace overlay::vertical {
 /* VerticalHandlers — что плагин делает по запросам; данные уже разобраны и проверены. */
 struct VerticalHandlers {
 	std::function<Answer(const Setup &setup)> setup;
-	std::function<Answer(bool on)> dual_format;
 };
 
 /* request_names — имена запросов вертикали для `PluginHello`. */

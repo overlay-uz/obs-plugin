@@ -141,6 +141,7 @@ void VerticalCanvas::find()
 	}
 
 	obs_canvas_release(old);
+	quiet_ours(options.origin);
 	tell_state();
 }
 
@@ -222,12 +223,6 @@ Answer VerticalCanvas::setup(const vertical::Setup &setup)
 {
 	return ui_call([this,
 			setup] { return clearing ? failure(PROCESSING_FAILED, CLEARING_WORDS) : setup_here(setup); },
-		       UI_WAIT);
-}
-
-Answer VerticalCanvas::dual_format(bool on)
-{
-	return ui_call([this, on] { return clearing ? failure(PROCESSING_FAILED, CLEARING_WORDS) : dual_here(on); },
 		       UI_WAIT);
 }
 
@@ -316,15 +311,19 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 }
 
 /*
- * dual_here — двойной формат в профиле; в потоке интерфейса.
+ * dual_format — двойной формат в профиле; в потоке интерфейса.
  *
  * Заметки:
  * - «Выкл» не требует холста: улучшенное вещание, включённое плагином, выключается и тогда, когда
  *   стример удалил холст сам.
  */
-Answer VerticalCanvas::dual_here(bool on)
+Answer VerticalCanvas::dual_format(bool on)
 {
 	bool ready = gate() == vertical::Gate::Ready;
+
+	if (clearing) {
+		return failure(PROCESSING_FAILED, CLEARING_WORDS);
+	}
 
 	if (on && !ready) {
 		return failure(vertical::NOT_FOUND, "no vertical canvas");
@@ -341,6 +340,20 @@ Answer VerticalCanvas::dual_here(bool on)
 	tell_state();
 
 	return answer;
+}
+
+VerticalCanvas::DualView VerticalCanvas::dual_view()
+{
+	DualView view;
+	std::string uuid = gate() == vertical::Gate::Ready ? obs_canvas_get_uuid(canvas) : "";
+	vertical::DualFacts facts = dual_facts(uuid);
+
+	view.on = std::string(vertical::dual_word(facts)) == "on";
+	view.available = facts.has_multitrack_url && !uuid.empty();
+	view.on_air = facts.streaming;
+	view.own_enabled = facts.own && facts.enabled;
+
+	return view;
 }
 
 vertical::Gate VerticalCanvas::gate()

@@ -11,7 +11,7 @@
 namespace overlay::vertical {
 
 /*
- * Вертикаль без OBS: разбор `OverlayVerticalSetup` и `OverlayVerticalDualFormat`, места элементов,
+ * Вертикаль без OBS: разбор `OverlayVerticalSetup`, места элементов,
  * решение двойного формата по значениям профиля и ворота холста.
  *
  * Заметки:
@@ -22,7 +22,6 @@ namespace overlay::vertical {
  */
 
 const char *const SETUP_REQUEST = "OverlayVerticalSetup";
-const char *const DUAL_FORMAT_REQUEST = "OverlayVerticalDualFormat";
 const char *const STATE_EVENT = "OverlayVerticalState";
 const char *const CANVAS_NAME = "Overlay · Вертикаль";
 const char *const SCENE_NAME = "Overlay · Вертикаль";
@@ -76,17 +75,18 @@ struct SetupParsed {
 /* parse_setup — `{on, backgroundUrl, overlayUrl, feeds}`. */
 SetupParsed parse_setup(const std::string &data, const AppOrigin &origin);
 
-/* DualParsed — разобранный `OverlayVerticalDualFormat {on}` или слова отказа. */
-struct DualParsed {
-	bool on = false;
-	std::string refusal;
-};
-
-/* parse_dual — `{on}`: флаг и больше ничего. */
-DualParsed parse_dual(const std::string &data);
-
 /* sources_of — наши два источника вертикали: «Фон» внизу, «Оверлей» вверху, оба звуком через OBS. */
 std::vector<setup::Source> sources_of(const Setup &setup);
+
+/*
+ * hidden_in_mixer — прячется ли наш источник из микшера звука OBS: оба браузера вертикали — да.
+ *
+ * Заметки:
+ * - Они молчат нарочно (без дорожек, страница `out=vertical` без звука), и микшер OBS 33 показывал бы их
+ *   «Unassigned», как ошибку настройки. Браузеры основного холста микшер и так не показывает: «Фон» без
+ *   звука через OBS, а «Оверлей» звучит по-настоящему.
+ */
+bool hidden_in_mixer(const std::string &name);
 
 /* browser_settings — настройки браузера вертикали: адрес, 1080×1920 и флаги. */
 std::string browser_settings(const setup::Source &source);

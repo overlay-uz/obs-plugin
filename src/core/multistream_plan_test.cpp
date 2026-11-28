@@ -2,22 +2,15 @@
 
 #include "multistream_plan.hpp"
 
-#include <nlohmann/json.hpp>
-
 #include "testing.hpp"
 
 namespace {
 
-using nlohmann::json;
 namespace multistream = overlay::multistream;
 
 multistream::StepFacts ready()
 {
-	multistream::StepFacts facts;
-
-	facts.confirmed = true;
-
-	return facts;
+	return multistream::StepFacts();
 }
 
 const int MAIN_VIDEO = 1;
@@ -25,7 +18,7 @@ const int VERTICAL_VIDEO = 2;
 
 } // namespace
 
-OVERLAY_TEST(StartStepStartsAConfirmedTargetThatFits)
+OVERLAY_TEST(StartStepStartsATargetThatFits)
 {
 	CHECK(multistream::start_step(ready()) == multistream::Result::Started);
 }
@@ -38,16 +31,6 @@ OVERLAY_TEST(StartStepAnswersAlreadyForAGoingTarget)
 	facts.codec_fits = false;
 
 	CHECK(multistream::start_step(facts) == multistream::Result::Already);
-}
-
-OVERLAY_TEST(StartStepRefusesAnUnconfirmedTargetBeforeAnythingElse)
-{
-	multistream::StepFacts facts;
-
-	facts.canvas_ready = false;
-	facts.codec_fits = false;
-
-	CHECK(multistream::start_step(facts) == multistream::Result::Unconfirmed);
 }
 
 OVERLAY_TEST(StartStepRefusesAMissingCanvasAndAForeignCodec)
@@ -66,7 +49,6 @@ OVERLAY_TEST(ResultWordsAreTheWireWords)
 {
 	CHECK(std::string(multistream::result_word(multistream::Result::Started)) == "started");
 	CHECK(std::string(multistream::result_word(multistream::Result::Already)) == "already");
-	CHECK(std::string(multistream::result_word(multistream::Result::Unconfirmed)) == "unconfirmed");
 	CHECK(std::string(multistream::result_word(multistream::Result::Codec)) == "codec");
 	CHECK(std::string(multistream::result_word(multistream::Result::Canvas)) == "canvas");
 	CHECK(std::string(multistream::result_word(multistream::Result::Failed)) == "failed");
@@ -170,60 +152,38 @@ OVERLAY_TEST(KbpsMeterSamplesAtMostEveryTenSeconds)
 	CHECK(meter.sample(8000000, start + std::chrono::seconds(15)) == -1);
 }
 
-OVERLAY_TEST(StateDataCarriesCodeAndKbpsOnlyWhenKnown)
-{
-	multistream::Entry live;
-	multistream::Entry failed;
-
-	live.id = "yt";
-	live.state = multistream::State::Live;
-	live.kbps = 6000;
-	failed.id = "kick";
-	failed.state = multistream::State::Failed;
-	failed.has_code = true;
-	failed.code = -2;
-
-	json data = json::parse(multistream::state_data({live, failed}));
-
-	CHECK(data["targets"][0] == json({{"id", "yt"}, {"state", "live"}, {"kbps", 6000}}));
-	CHECK(data["targets"][1] == json({{"id", "kick"}, {"state", "failed"}, {"code", -2}}));
-}
-
-OVERLAY_TEST(CleanStateKeepsOnlyItsFields)
-{
-	std::string given = R"({"targets":[{"id":"yt","state":"failed","code":-2,"kbps":10,"error":"rtmp://x/key"},)"
-			    R"({"id":"BAD","state":"live"},{"id":"b","state":"exploded"}],"url":"rtmp://x"})";
-
-	json data = json::parse(multistream::clean_state(given));
-
-	CHECK(data == json::parse(R"({"targets":[{"id":"yt","state":"failed","code":-2,"kbps":10}]})"));
-	CHECK(multistream::clean_state("[]").empty());
-}
-
-OVERLAY_TEST(CleanConfirmedKeepsOnlyIdAndConfirmed)
-{
-	std::string given = R"({"id":"yt","confirmed":true,"key":"secret"})";
-
-	CHECK(multistream::clean_confirmed(given) == R"({"confirmed":true,"id":"yt"})");
-	CHECK(multistream::clean_confirmed(R"({"id":"yt","confirmed":"yes"})").empty());
-	CHECK(multistream::clean_confirmed(R"({"id":"Y T","confirmed":true})").empty());
-}
-
-OVERLAY_TEST(AnswersAreTheWireShapes)
-{
-	multistream::Answered answered;
-
-	answered.id = "yt";
-	answered.result = multistream::Result::Unconfirmed;
-
-	CHECK(multistream::start_answer({answered}) == R"({"targets":[{"id":"yt","result":"unconfirmed"}]})");
-	CHECK(multistream::stop_answer({"a", "b"}) == R"({"stopped":["a","b"]})");
-}
-
 OVERLAY_TEST(AlsoLineJoinsNamesWithoutRepeats)
 {
-	CHECK(multistream::also_line({"YouTube", "live.example", "YouTube", ""}) == "YouTube, live.example");
+	multistream::Output youtube = {"YouTube", false, multistream::State::Live};
+	multistream::Output again = {"YouTube", false, multistream::State::Live};
+	multistream::Output nameless = {"", false, multistream::State::Live};
+
+	CHECK(multistream::also_line({youtube, again, nameless}) == "YouTube 16:9");
 	CHECK(multistream::also_line({}).empty());
+}
+
+OVERLAY_TEST(AlsoLineNamesEachLiveOutputWithItsCanvas)
+{
+	multistream::Output main_youtube = {"YouTube", false, multistream::State::Live};
+	multistream::Output vertical_youtube = {"YouTube", true, multistream::State::Live};
+	multistream::Output kick = {"live.example", false, multistream::State::Live};
+
+	std::string line = multistream::also_line({main_youtube, vertical_youtube, kick});
+
+	CHECK(line == "YouTube 16:9, YouTube 9:16, live.example 16:9");
+}
+
+OVERLAY_TEST(AlsoLineLeavesOutWhatIsNotSending)
+{
+	multistream::Output starting = {"YouTube", false, multistream::State::Starting};
+	multistream::Output reconnecting = {"live.example", false, multistream::State::Reconnecting};
+	multistream::Output stopped = {"YouTube", false, multistream::State::Stopped};
+	multistream::Output failed = {"vk.example", false, multistream::State::Failed};
+	multistream::Output vertical = {"YouTube", true, multistream::State::Live};
+
+	std::string line = multistream::also_line({starting, reconnecting, stopped, failed, vertical});
+
+	CHECK(line == "YouTube 9:16");
 }
 
 OVERLAY_TEST(TargetsStartOnlyFromStartedUntilStopping)

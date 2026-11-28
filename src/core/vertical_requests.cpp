@@ -25,7 +25,7 @@ Answer refused(const std::string &comment)
 
 const std::vector<std::string> &request_names()
 {
-	static const std::vector<std::string> names = {SETUP_REQUEST, DUAL_FORMAT_REQUEST};
+	static const std::vector<std::string> names = {SETUP_REQUEST};
 
 	return names;
 }
@@ -39,15 +39,9 @@ bool is_vertical_request(const std::string &type)
 
 Answer handle_request(const VerticalRequest &request, const VerticalHandlers &handlers)
 {
-	if (request.type == SETUP_REQUEST) {
-		SetupParsed parsed = parse_setup(request.data, request.origin);
+	SetupParsed parsed = parse_setup(request.data, request.origin);
 
-		return parsed.refusal.empty() ? handlers.setup(parsed.setup) : refused(parsed.refusal);
-	}
-
-	DualParsed parsed = parse_dual(request.data);
-
-	return parsed.refusal.empty() ? handlers.dual_format(parsed.on) : refused(parsed.refusal);
+	return parsed.refusal.empty() ? handlers.setup(parsed.setup) : refused(parsed.refusal);
 }
 
 } // namespace overlay::vertical

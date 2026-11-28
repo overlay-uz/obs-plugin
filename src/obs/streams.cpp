@@ -2,13 +2,18 @@
 
 #include "streams.hpp"
 
-#include "ui_call.hpp"
-
 #include <chrono>
 #include <optional>
 
+#include <QCoreApplication>
 #include <QTimer>
 #include <QWidget>
+
+#include <obs-module.h>
+
+#include "../core/frame.hpp"
+#include "targets_window.hpp"
+#include "ui_call.hpp"
 
 namespace overlay {
 
@@ -29,9 +34,14 @@ std::optional<multistream::AirEvent> air_of(enum obs_frontend_event event)
 	}
 }
 
+void on_tools_menu(void *param)
+{
+	static_cast<Streams *>(param)->open_window();
+}
+
 } // namespace
 
-Streams::Streams(Store &store) : multistream(store) {}
+Streams::Streams(Store &given_store) : multistream(given_store), store(given_store) {}
 
 void Streams::start(StreamsOptions options)
 {
@@ -39,8 +49,13 @@ void Streams::start(StreamsOptions options)
 	std::function<void(const char *type, const char *data)> event = options.event;
 	QPointer<DockPanel> dock = options.dock;
 
-	multistream_options.event = [event](const char *type, const std::string &data) {
-		event(type, data.c_str());
+	send = options.event;
+	this->dock = options.dock;
+	multistream_options.allowed = [this] {
+		return starts_allowed(flags_now());
+	};
+	multistream_options.changed = [this] {
+		tell_state();
 	};
 	multistream_options.also = [dock](const std::string &line) {
 		if (dock != nullptr) {
@@ -57,7 +72,9 @@ void Streams::start(StreamsOptions options)
 
 	VerticalOptions vertical_options;
 
-	vertical_options.event = multistream_options.event;
+	vertical_options.event = [event](const char *type, const std::string &data) {
+		event(type, data.c_str());
+	};
 	vertical_options.origin = options.origin;
 	vertical_options.lost = [this] {
 		multistream.stop_canvas(stream::Canvas::Vertical);
@@ -73,16 +90,122 @@ void Streams::start(StreamsOptions options)
 		std::chrono::duration_cast<std::chrono::milliseconds>(multistream::KBPS_PERIOD);
 
 	timer->start(static_cast<int>(period.count()));
+	take_room_flags(store.config().room_flags);
+}
+
+/* add_tools_item — пункт меню «Сервис», один раз за запуск OBS; только поток интерфейса. */
+void Streams::add_tools_item()
+{
+	if (tools_added.exchange(true)) {
+		return;
+	}
+
+	obs_frontend_add_tools_menu_item(obs_module_text("Targets.Menu"), on_tools_menu, this);
+}
+
+RoomFlags Streams::flags_now()
+{
+	RoomFlags flags;
+
+	flags.multistream = multistream_open;
+	flags.vertical = vertical_open;
+
+	return flags;
+}
+
+void Streams::take_room_flags(const RoomFlags &flags)
+{
+	QPointer<DockPanel> panel = dock;
+	bool shown = flags.multistream;
+
+	multistream_open = flags.multistream;
+	vertical_open = flags.vertical;
+
+	if (adds_tools_item(flags, tools_added.load())) {
+		QMetaObject::invokeMethod(qApp, [this] { add_tools_item(); }, Qt::QueuedConnection);
+	}
+
+	if (panel != nullptr) {
+		panel->post([panel, shown] {
+			if (panel != nullptr) {
+				panel->show_targets(shown);
+			}
+		});
+	}
+}
+
+void Streams::open_window()
+{
+	TargetsActions actions;
+
+	if (!multistream_open) {
+		return;
+	}
+
+	actions.list = [this] {
+		return multistream.targets();
+	};
+	actions.save = [this](const std::string &id, const local::TargetForm &form) {
+		return multistream.save(id, form);
+	};
+	actions.remove = [this](const std::string &id) {
+		multistream.remove(id);
+	};
+	actions.dual = [this] {
+		return dual_line();
+	};
+	actions.set_dual = [this](bool on) {
+		Answer answer = vertical.dual_format(on);
+
+		note_dual();
+
+		return answer.code == SUCCESS_CODE ? std::string() : std::string("Targets.DualRefused");
+	};
+
+	open_targets_window(std::move(actions));
+}
+
+DualLine Streams::dual_line()
+{
+	VerticalCanvas::DualView view = vertical.dual_view();
+	DualLine line;
+
+	line.on = view.on;
+	line.available = view.available;
+	line.on_air = view.on_air;
+	line.own_enabled = view.own_enabled;
+	line.shown = dual_shown(flags_now(), view.own_enabled);
+
+	return line;
+}
+
+/* note_dual — двойной формат сейчас, для события; профиль читается только в потоке интерфейса. */
+void Streams::note_dual()
+{
+	dual_on = vertical.dual_view().on;
+	tell_state();
+}
+
+void Streams::tell_state()
+{
+	local::StateInput input;
+
+	input.rows = multistream.rows();
+	input.dual_format = dual_on;
+
+	if (send) {
+		send(stream::STATE_EVENT, local::state_data(input).c_str());
+	}
 }
 
 void Streams::put_handlers(OwnHandlers &handlers)
 {
-	handlers.streams = multistream.handlers();
+	handlers.room_flags = [this](const RoomFlags &flags) {
+		store.save_room_flags(flags);
+		take_room_flags(flags);
+	};
 	handlers.verticals.setup = [this](const vertical::Setup &setup) {
 		return vertical.setup(setup);
-	};
-	handlers.verticals.dual_format = [this](bool on) {
-		return vertical.dual_format(on);
 	};
 }
 
@@ -94,8 +217,7 @@ void Streams::on_frontend_event(enum obs_frontend_event event)
 
 void Streams::multistream_event(enum obs_frontend_event event)
 {
-	bool ending = event == OBS_FRONTEND_EVENT_PROFILE_CHANGING ||
-		      event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING;
+	bool ending = event == OBS_FRONTEND_EVENT_PROFILE_CHANGING;
 	std::optional<multistream::AirEvent> air = air_of(event);
 
 	if (air.has_value()) {
@@ -109,6 +231,12 @@ void Streams::multistream_event(enum obs_frontend_event event)
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
 		ui_close();
 		multistream.stop_all(true);
+	}
+
+	bool profile = event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED;
+
+	if (profile || air.has_value()) {
+		note_dual();
 	}
 }
 
@@ -148,13 +276,8 @@ void Streams::vertical_event(enum obs_frontend_event event)
 
 void Streams::after_hello()
 {
-	multistream.tell_state();
+	tell_state();
 	vertical.tell_state();
-}
-
-void Streams::revoked()
-{
-	multistream.forget_all();
 }
 
 } // namespace overlay

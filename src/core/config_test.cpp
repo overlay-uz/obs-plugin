@@ -150,25 +150,34 @@ OVERLAY_TEST(SavedConfigKeepsDocksPlacedAndCues)
 	CHECK(!read.config.cues);
 }
 
-OVERLAY_TEST(SavedConfigKeepsTheTargetsSecretAndPrints)
+OVERLAY_TEST(SavedConfigKeepsTheTargets)
 {
 	overlay::Config config;
+	overlay::local::StoredTarget target;
 
-	config.targets_secret = "c2VhbGVk";
-	config.target_prints = {std::string(64, 'a'), std::string(64, 'b')};
+	target.id = "t1";
+	target.name = "YouTube";
+	target.canvas = overlay::stream::Canvas::Vertical;
+	target.sealed_key = "c2VhbGVk";
+	target.hint = "k3F9";
+	config.targets = {target};
 
 	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
 
-	CHECK(read.config.targets_secret == "c2VhbGVk");
-	CHECK(read.config.target_prints == config.target_prints);
+	CHECK(read.config.targets.size() == 1);
+	CHECK(read.config.targets[0].canvas == overlay::stream::Canvas::Vertical);
+	CHECK(read.config.targets[0].sealed_key == "c2VhbGVk");
 }
 
-OVERLAY_TEST(OlderConfigHasNoTargetsSecretAndNoPrints)
+OVERLAY_TEST(SavedConfigDropsTheOldPrintStore)
 {
-	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\",\"targetPrints\":[1,\"p\"]}");
+	overlay::Config config;
 
-	CHECK(read.config.targets_secret.empty());
-	CHECK(read.config.target_prints == std::vector<std::string>({"p"}));
+	std::string text = overlay::config_text(R"({"targetsSecret":"x","targetPrints":["p"],"extra":1})", config);
+
+	CHECK(text.find("targetsSecret") == std::string::npos);
+	CHECK(text.find("targetPrints") == std::string::npos);
+	CHECK(text.find("extra") != std::string::npos);
 }
 
 OVERLAY_TEST(OlderConfigHasCuesOnAndNoDocks)
@@ -187,4 +196,43 @@ OVERLAY_TEST(RememberedDockWithBadIdIsSkipped)
 
 	CHECK(read.config.docks.size() == 1);
 	CHECK(read.config.placed.size() == 1);
+}
+
+OVERLAY_TEST(SavedConfigKeepsTheRoomFlags)
+{
+	overlay::Config config;
+
+	config.room_flags.multistream = true;
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+
+	CHECK(read.config.room_flags.multistream);
+	CHECK(!read.config.room_flags.vertical);
+}
+
+OVERLAY_TEST(OlderConfigHasTheRoomFlagsClosed)
+{
+	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\"}");
+
+	CHECK(!read.config.room_flags.multistream);
+	CHECK(!read.config.room_flags.vertical);
+}
+
+OVERLAY_TEST(UnpairingClosesTheRoomFlagsAndKeepsTheTargets)
+{
+	overlay::Config config;
+	overlay::local::StoredTarget target;
+
+	config.token = "c2VhbGVk";
+	config.room_flags.multistream = true;
+	config.room_flags.vertical = true;
+	target.id = "t1";
+	config.targets = {target};
+
+	overlay::forget_pairing(config);
+
+	CHECK(config.token.empty());
+	CHECK(!config.room_flags.multistream);
+	CHECK(!config.room_flags.vertical);
+	CHECK(config.targets.size() == 1);
 }

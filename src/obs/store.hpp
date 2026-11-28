@@ -32,11 +32,14 @@ public:
 	/* save_token — печать токена устройства. */
 	void save_token(const std::string &sealed);
 
-	/* forget_pairing — устройство отвязано: токена больше нет. */
+	/* forget_pairing — устройство отвязано: токена больше нет, флаги комнаты закрыты. */
 	void forget_pairing();
 
-	/* save_targets — печать секрета установки и разрешённые отпечатки целей мультистрима. */
-	void save_targets(const std::string &sealed_secret, const std::vector<std::string> &prints);
+	/* save_room_flags — флаги комнаты от сервера. */
+	void save_room_flags(const RoomFlags &flags);
+
+	/* save_targets — площадки мультистрима из окна плагина; ключи уже запечатаны. */
+	void save_targets(const std::vector<local::StoredTarget> &targets);
 
 	/* save_docks — правка того, что родной док помнит: запомненные доки, `placed`, `cues`. */
 	void save_docks(const std::function<void(Config &config)> &change);

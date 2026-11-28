@@ -86,6 +86,24 @@ bool collect_feed(obs_scene_t *, obs_sceneitem_t *item, void *param)
 	return true;
 }
 
+/*
+ * quiet — наш браузер вертикали без дорожек микшера и спрятан из микшера OBS (`mixer_hidden` в его частных
+ * настройках, как кнопка «Скрыть» микшера в OBS 32 и 33).
+ */
+void quiet(obs_source_t *source)
+{
+	obs_source_set_audio_mixers(source, 0);
+
+	if (!vertical::hidden_in_mixer(obs_source_get_name(source))) {
+		return;
+	}
+
+	obs_data_t *private_settings = obs_source_get_private_settings(source);
+
+	obs_data_set_bool(private_settings, "mixer_hidden", true);
+	obs_data_release(private_settings);
+}
+
 /* written — наш браузер создан или обновлён, без дорожек микшера; пусто — OBS его не создал. */
 obs_source_t *written(const setup::Source &wanted, obs_source_t *existing)
 {
@@ -102,7 +120,7 @@ obs_source_t *written(const setup::Source &wanted, obs_source_t *existing)
 	obs_data_release(settings);
 
 	if (source != nullptr) {
-		obs_source_set_audio_mixers(source, 0);
+		quiet(source);
 	}
 
 	return source;
@@ -316,6 +334,19 @@ std::vector<vertical::Feed> feeds_in(obs_scene_t *scene)
 	obs_scene_enum_items(scene, collect_feed, &found);
 
 	return found;
+}
+
+void quiet_ours(const AppOrigin &origin)
+{
+	for (const char *name : {vertical::BACKGROUND_NAME, vertical::OVERLAY_NAME}) {
+		obs_source_t *source = obs_get_source_by_name(name);
+
+		if (source != nullptr && setup::step_for(found_of(source), origin) == setup::Step::Update) {
+			quiet(source);
+		}
+
+		obs_source_release(source);
+	}
 }
 
 obs_scene_t *our_scene(obs_canvas_t *canvas)

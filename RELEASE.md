@@ -4,6 +4,40 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.6.1
+
+- **Platforms live in OBS.** Your multistream targets and their stream keys are now entered and kept only in the
+  plugin's own window «overlay.uz · Platforms» (the «Platforms…» button in the overlay.uz dock, or Tools →
+  «overlay.uz: platforms»), sealed for your Windows user on this PC. No key, address or confirmation passes through
+  overlay.uz any more; the dashboard only sees which platforms are live. If you set platforms up in the dashboard
+  with 0.6.0, they don't carry over: enter them once in this window. A YouTube stream's «default» and «Vertical»
+  keys are permanent, so copy them from YouTube Studio once.
+- **Only where it's switched on.** Multistream and Dual Format appear only for accounts where overlay.uz has turned
+  them on; until then the button and the menu item stay out of the way.
+- **Start and stop with the stream by themselves.** Enabled platforms start when OBS goes live and stop when it
+  stops, with no word from the server. Editing a platform while live restarts only that one.
+- **Twitch Dual Format** moved into the same window, with its cost line; it changes only while OBS is not live.
+- **YouTube vertical hint.** A 9:16 YouTube target without a 16:9 one shows a hint: YouTube shows the vertical only
+  together with a horizontal stream.
+- **Whitelist edition 8**: the multistream requests and the Dual Format request are gone.
+
+### Русский
+
+- **Площадки — в OBS.** Цели мультистрима и их ключи трансляции теперь вводятся и хранятся только в окне плагина
+  «overlay.uz · Площадки» (кнопка «Площадки…» в доке overlay.uz или «Сервис» → «overlay.uz: площадки»),
+  запечатанными для вашего пользователя Windows на этом ПК. Ни ключ, ни адрес, ни подтверждение больше не идут через
+  overlay.uz; панель видит только, какие площадки в эфире. Площадки, заведённые в панели с 0.6.0, сюда не переходят:
+  введите их один раз в этом окне. Ключи трансляции YouTube «default» и «Vertical» постоянные — их достаточно
+  один раз скопировать из Творческой студии.
+- **Только там, где включено.** Мультистрим и двойной формат видны только аккаунтам, где overlay.uz их включил; до
+  тех пор кнопка и пункт меню не мешают.
+- **Старт и стоп с эфиром — сами.** Включённые площадки стартуют, когда OBS выходит в эфир, и гаснут вместе с ним,
+  без слова сервера. Правка площадки в эфире перезапускает только её.
+- **Двойной формат Twitch** — в том же окне, со строкой о цене; меняется только вне эфира.
+- **Подсказка про вертикаль YouTube.** Вертикаль YouTube 9:16 без горизонтальной показывает подсказку: YouTube
+  показывает вертикаль только вместе с горизонтальной трансляцией.
+- **Белый список, редакция 8**: запросов мультистрима и двойного формата больше нет.
+
 ## 0.6.0
 
 - **Multistream.** Stream to YouTube and to your own RTMP(S) platform (Kick, VK, Telegram) as well, on the encoder

@@ -28,4 +28,14 @@ struct ButtonState {
 /* button_look — вид кнопки в этом состоянии. */
 Look button_look(const ButtonState &state);
 
+/*
+ * fold_arrow_size — сторона стрелки сворачивания секции в логических пикселях: две трети высоты
+ * строки шрифта, не меньше 6.
+ *
+ * Заметки:
+ * - От шрифта, а не числом: на 150 % и 200 % шрифт растёт, и стрелка с ним; рисует её стиль Qt
+ *   вектором, поэтому она остаётся чёткой.
+ */
+int fold_arrow_size(int font_height);
+
 } // namespace overlay::dock

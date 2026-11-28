@@ -59,23 +59,21 @@ target_sources(
     src/core/hello_gate.cpp
     src/core/level.cpp
     src/core/limits.cpp
+    src/core/local_targets.cpp
     src/core/luma.cpp
     src/core/multistream_plan.cpp
     src/core/overlay.cpp
     src/core/queue.cpp
     src/core/refusals.cpp
+    src/core/room_flags.cpp
     src/core/setup.cpp
-    src/core/sha256.cpp
     src/core/socket_wait.cpp
-    src/core/stream_requests.cpp
     src/core/stream_target.cpp
-    src/core/target_seal.cpp
     src/core/url.cpp
     src/core/vertical.cpp
     src/core/vertical_requests.cpp
     src/core/whitelist.cpp
     src/obs/app.cpp
-    src/obs/confirm_dialog.cpp
     src/obs/cues.cpp
     src/obs/dock.cpp
     src/obs/dock_elements.cpp
@@ -90,7 +88,7 @@ target_sources(
     src/obs/meter.cpp
     src/obs/moves.cpp
     src/obs/multistream.cpp
-    src/obs/multistream_confirm.cpp
+    src/obs/multistream_edit.cpp
     src/obs/multistream_output.cpp
     src/obs/pairing.cpp
     src/obs/program_facts.cpp
@@ -100,7 +98,7 @@ target_sources(
     src/obs/socket.cpp
     src/obs/store.cpp
     src/obs/streams.cpp
-    src/obs/target_keys.cpp
+    src/obs/targets_window.cpp
     src/obs/ui_call.cpp
     src/obs/vertical_canvas.cpp
     src/obs/vertical_scene.cpp

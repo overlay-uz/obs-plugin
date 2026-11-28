@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <string>
 
@@ -13,6 +14,7 @@
 #include "dock.hpp"
 #include "multistream.hpp"
 #include "store.hpp"
+#include "targets_window.hpp"
 #include "vertical_canvas.hpp"
 
 namespace overlay {
@@ -25,12 +27,15 @@ struct StreamsOptions {
 };
 
 /*
- * Streams — эфир плагина сверх основного: цели мультистрима, холст вертикали и их связь с событиями OBS.
+ * Streams — эфир плагина сверх основного: цели мультистрима из окна «Площадки», холст вертикали и их связь
+ * с событиями OBS.
  *
  * Заметки:
- * - Цели гаснут сами, без сервера: конец эфира (и `STOPPING`, и упавший сам `STOPPED`), смена профиля
- *   или коллекции, выход из OBS и отвязка.
- * - Кбит/с меряет таймер потока интерфейса раз в 10 с: чаще их на сервер не шлют.
+ * - Цели стартуют и гаснут сами, без сервера: старт эфира, его конец (и `STOPPING`, и упавший сам
+ *   `STOPPED`), смена профиля, выход из OBS; смена коллекции гасит только цели вертикали (`failed`), холст
+ *   уходит с коллекцией, а цели основного холста на общем кодировщике идут дальше.
+ * - Всё новое стоит за флагами комнаты: закрытый `multistream` прячет «Площадки…» и не стартует цели (уже
+ *   идущие доживают эфир), закрытый `vertical` прячет двойной формат.
  * - Холст ищется при загрузке, смене коллекции и `CANVAS_*`, а отпускается до `ClearCanvases`; не стало
  *   холста — гаснут цели вертикали.
  */
@@ -41,7 +46,7 @@ public:
 	/* start — из потока интерфейса после загрузки модулей. */
 	void start(StreamsOptions options);
 
-	/* put_handlers — свои запросы мультистрима и вертикали в обработчики плагина. */
+	/* put_handlers — свой запрос вертикали в обработчики плагина. */
 	void put_handlers(OwnHandlers &handlers);
 
 	/* on_frontend_event — событие интерфейса OBS. */
@@ -50,15 +55,30 @@ public:
 	/* after_hello — состояние целей и холста серверу вслед за hello. */
 	void after_hello();
 
-	/* revoked — устройство отвязано (4002): цели гаснут, разрешения забыты. */
-	void revoked();
+	/* open_window — окно «overlay.uz · Площадки»: кнопка дока и меню «Сервис»; закрытая комната — ничего. */
+	void open_window();
+
+	/* take_room_flags — флаги комнаты: от сервера (`OverlayRoomFlags`) или закрытые отвязкой. */
+	void take_room_flags(const RoomFlags &flags);
 
 private:
 	void multistream_event(enum obs_frontend_event event);
+	void tell_state();
+	void note_dual();
+	RoomFlags flags_now();
+	void add_tools_item();
+	DualLine dual_line();
 	void vertical_event(enum obs_frontend_event event);
 
 	Multistream multistream;
 	VerticalCanvas vertical;
+	Store &store;
+	QPointer<DockPanel> dock;
+	std::function<void(const char *type, const char *data)> send;
+	std::atomic<bool> multistream_open{false}; // флаг комнаты `multistream`, из `config.json` и от сервера
+	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`
+	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем
+	std::atomic<bool> dual_on{false}; // двойной формат из профиля: читается в потоке интерфейса, шлётся из любого
 };
 
 } // namespace overlay

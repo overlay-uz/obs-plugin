@@ -83,4 +83,19 @@ std::string unseal(const std::string &)
 
 #endif
 
+void wipe(std::string &text)
+{
+#ifdef _WIN32
+	SecureZeroMemory(text.data(), text.size());
+#else
+	volatile char *bytes = text.data();
+
+	for (size_t i = 0; i < text.size(); i++) {
+		bytes[i] = '\0';
+	}
+#endif
+
+	text.clear();
+}
+
 } // namespace overlay

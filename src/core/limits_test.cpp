@@ -350,63 +350,14 @@ OVERLAY_TEST(SetupSceneSeventhInAMinuteIsRefused)
 	CHECK(limits.before(request, start + std::chrono::seconds(60)).empty());
 }
 
-OVERLAY_TEST(MultistreamConfirmFourthInAMinuteIsRefused)
+OVERLAY_TEST(VerticalSetupSeventhInAMinuteIsRefused)
 {
 	FakeObs obs;
 	overlay::Limits limits(obs.facts(), production());
-	overlay::Request request = request_of("OverlayMultistreamConfirm", {{"id", "yt"}});
+	overlay::Request request = request_of("OverlayVerticalSetup", {{"on", true}});
 	overlay::Clock::time_point start = overlay::Clock::now();
 
-	for (int i = 0; i < 3; i++) {
-		CHECK(limits.before(request, start).empty());
-	}
-
-	CHECK(limits.before(request, start + std::chrono::seconds(59)) ==
-	      "more than 3 OverlayMultistreamConfirm a minute");
-	CHECK(limits.before(request, start + std::chrono::seconds(60)).empty());
-}
-
-OVERLAY_TEST(MultistreamStartAndStopCountApartUpToThirtyAMinute)
-{
-	FakeObs obs;
-	overlay::Limits limits(obs.facts(), production());
-	overlay::Request start_request = request_of("OverlayMultistreamStart", json::object());
-	overlay::Request stop_request = request_of("OverlayMultistreamStop", json::object());
-	overlay::Clock::time_point start = overlay::Clock::now();
-
-	for (int i = 0; i < 30; i++) {
-		CHECK(limits.before(start_request, start).empty());
-	}
-
-	CHECK(!limits.before(start_request, start).empty());
-	CHECK(limits.before(stop_request, start).empty());
-}
-
-OVERLAY_TEST(VerticalSetupAndDualFormatSeventhInAMinuteIsRefused)
-{
-	FakeObs obs;
-	overlay::Limits limits(obs.facts(), production());
-	overlay::Clock::time_point start = overlay::Clock::now();
-
-	for (const char *type : {"OverlayVerticalSetup", "OverlayVerticalDualFormat"}) {
-		overlay::Request request = request_of(type, {{"on", true}});
-
-		for (int i = 0; i < 6; i++) {
-			CHECK(limits.before(request, start).empty());
-		}
-
-		CHECK(!limits.before(request, start).empty());
-	}
-}
-
-OVERLAY_TEST(MultistreamForgetEleventhInAMinuteIsRefused)
-{
-	FakeObs obs;
-	overlay::Limits limits(obs.facts(), production());
-	overlay::Request request = request_of("OverlayMultistreamForget", json::object());
-	overlay::Clock::time_point start = overlay::Clock::now();
-
-	for (int i = 0; i < 10; i++) {
+	for (int i = 0; i < 6; i++) {
 		CHECK(limits.before(request, start).empty());
 	}
 

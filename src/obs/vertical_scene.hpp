@@ -58,6 +58,12 @@ void show_feeds(obs_scene_t *scene, const std::vector<vertical::Feed> &feeds, co
  */
 std::vector<vertical::Feed> feeds_in(obs_scene_t *scene);
 
+/*
+ * quiet_ours — уже стоящие наши браузеры вертикали: без дорожек и спрятаны из микшера; на каждой загрузке
+ * коллекции. Чужой источник под нашим именем не трогается.
+ */
+void quiet_ours(const AppOrigin &origin);
+
 /* our_scene — сцена с нашим именем в холсте, со ссылкой; нет — пусто. */
 obs_scene_t *our_scene(obs_canvas_t *canvas);
 

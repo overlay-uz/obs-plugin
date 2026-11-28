@@ -8,7 +8,7 @@
 
 #include "frame.hpp"
 #include "limits.hpp"
-#include "multistream_plan.hpp"
+#include "local_targets.hpp"
 #include "stream_target.hpp"
 #include "vertical.hpp"
 
@@ -41,7 +41,6 @@ const char *const FORWARDED[] = {
 	"InputNameChanged",
 	"InputSettingsChanged",
 	"StreamStateChanged",
-	stream::CONFIRMED_EVENT,
 	stream::STATE_EVENT,
 	vertical::STATE_EVENT,
 };
@@ -92,7 +91,7 @@ std::string item_key(const std::string &type, const json &data)
 /* is_own_event — своё событие плагина: его данные плагин собирает сам, и кривые не уходят вовсе. */
 bool is_own_event(const std::string &type)
 {
-	return type == stream::CONFIRMED_EVENT || type == stream::STATE_EVENT || type == vertical::STATE_EVENT;
+	return type == stream::STATE_EVENT || type == vertical::STATE_EVENT;
 }
 
 /* own_event_data — данные своего события только из его полей; кривые — пусто. */
@@ -102,7 +101,7 @@ std::string own_event_data(const std::string &type, const std::string &data)
 		return vertical::clean_state(data);
 	}
 
-	return type == stream::CONFIRMED_EVENT ? multistream::clean_confirmed(data) : multistream::clean_state(data);
+	return local::clean_state(data);
 }
 
 } // namespace

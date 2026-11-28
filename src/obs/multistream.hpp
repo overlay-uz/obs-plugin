@@ -12,29 +12,30 @@
 
 #include <obs.h>
 
-#include "../core/dispatch.hpp"
+#include "../core/local_targets.hpp"
 #include "../core/multistream_plan.hpp"
-#include "../core/stream_requests.hpp"
 #include "multistream_output.hpp"
-#include "target_keys.hpp"
+#include "store.hpp"
 
 namespace overlay {
 
-/* MultistreamOptions — куда говорить о целях и где взять видео вертикали. */
+/* MultistreamOptions — кому сказать о перемене и где взять видео вертикали. */
 struct MultistreamOptions {
-	std::function<void(const char *type, const std::string &data)> event; // через фильтр событий к серверу
-	std::function<void(const std::string &line)> also;                    // строка «Идёт также на: …»
-	std::function<video_t *()> vertical_video; // из потока интерфейса; пусто — холста вертикали нет
+	std::function<void()> changed;                     // из любого потока: состояние целей сменилось
+	std::function<void(const std::string &line)> also; // строка «Идёт также на: …»
+	std::function<video_t *()> vertical_video;         // из потока интерфейса; пусто — холста вертикали нет
+	std::function<bool()> allowed;                     // комната открыла `multistream`: иначе цели не стартуют
 };
 
 /*
- * Multistream — наши выходы на площадки мультистрима: старт по слову сервера, стоп сам.
+ * Multistream — наши выходы на площадки, что стример завёл в окне плагина: старт и стоп с основным
+ * эфиром, без слова сервера.
  *
  * Заметки:
- * - Цель стартует только с отпечатком, который стример разрешил в окне плагина, и только при идущем
- *   основном эфире: кодировщики общие с ним.
- * - Плагин гасит цели сам, не спрашивая сервер: конец эфира, смена профиля или коллекции, выход из
- *   OBS и отвязка (4002). Обрыв связи цели не гасит.
+ * - Ключ открывается из печати DPAPI только на миг старта и уходит в частный сервис OBS; на сервер идёт
+ *   только состояние (`local::state_data`).
+ * - Плагин гасит цели сам: конец эфира, смена профиля или коллекции, выход из OBS. Правка цели в эфире
+ *   перезапускает только её.
  * - Сигнал выхода зовётся из потока libobs: отпустить выход изнутри сигнала нельзя, поэтому это
  *   делает задача потока интерфейса, а замок не держится, пока зовётся libobs.
  */
@@ -43,29 +44,32 @@ public:
 	explicit Multistream(Store &store);
 	~Multistream();
 
-	/* start — запомнить, куда говорить; из потока интерфейса, до первого запроса. */
+	/* start — запомнить, кому говорить; из потока интерфейса. */
 	void start(MultistreamOptions options);
 
-	/* handlers — обработчики своих запросов мультистрима для потока запросов. */
-	stream::StreamHandlers handlers();
-
-	/* take_air — событие основного эфира: открывает или закрывает старт, гасит цели. */
+	/* take_air — событие основного эфира: `Started` стартует включённые цели, конец гасит все. */
 	void take_air(multistream::AirEvent event);
+
+	/* save — цель из окна: новая (`id` пуст) или правка; ключ слова отказа или пусто. Поток интерфейса. */
+	std::string save(const std::string &id, const local::TargetForm &form);
+
+	/* remove — удалить цель; идущая гаснет. Поток интерфейса. */
+	void remove(const std::string &id);
+
+	/* targets — цели из настроек. */
+	std::vector<local::StoredTarget> targets();
+
+	/* rows — цели с жизнью их выходов: для `OverlayMultistreamState`. */
+	std::vector<local::Row> rows();
 
 	/* stop_all — погасить все цели; `now` — сразу и отпустить (выход из OBS). */
 	void stop_all(bool now);
-
-	/* forget_all — устройство отвязано: забыть все разрешения и погасить цели. */
-	void forget_all();
 
 	/* stop_canvas — погасить цели холста: холст вертикали удалён. */
 	void stop_canvas(stream::Canvas canvas);
 
 	/* tick — кбит/с идущих целей, не чаще раза в 10 с на цель. */
 	void tick();
-
-	/* tell_state — состояние всех целей серверу: после hello. */
-	void tell_state();
 
 	/* Running — наша цель в OBS; поля, кроме `output`, — под замком. */
 	struct Running {
@@ -76,6 +80,7 @@ public:
 		Output output;
 		multistream::State state = multistream::State::Starting;
 		multistream::KbpsMeter meter;
+		int kbps = -1;
 	};
 
 	/* on_signal — сигнал выхода цели из потока libobs. */
@@ -85,22 +90,23 @@ public:
 	void release_stopped(Running *running);
 
 private:
-	Answer confirm(const stream::Target &target);
-	Answer start_targets(const std::vector<stream::Target> &targets);
-	Answer start_here(const std::vector<stream::Target> &targets);
-	Answer stop(const stream::Stop &stop);
-	Answer forget(const stream::Target &target);
+	void start_stored(const local::StoredTarget &target);
 	multistream::Result start_one(const stream::Target &target);
+	void stop_one(const std::string &id);
+	void apply(const local::StoredTarget *before, const local::StoredTarget *after);
 	std::vector<std::unique_ptr<Running>> take(const std::function<bool(const Running &running)> &which);
-	void tell(const Running &running, bool has_code, int code);
-	void tell_also();
+	void note_code(const std::string &id, int code);
+	void note_code_unless_known(const std::string &id, int code);
+	void forget_code(const std::string &id);
+	void start_on_air();
+	void tell();
 
-	TargetKeys keys;
+	Store &store;
 	MultistreamOptions options;
 	std::mutex mutex;
 	std::map<std::string, std::unique_ptr<Running>> running;
-	std::atomic<bool> asking{false};
-	std::atomic<bool> air_open{false}; // старт целей: от `STREAMING_STARTED` до `STOPPING`
+	std::map<std::string, int> codes;  // код `OBS_OUTPUT_*` последнего отказа или падения цели
+	std::atomic<bool> air_open{false}; // основной эфир: от `STREAMING_STARTED` до `STOPPING`
 	std::atomic<bool> exiting{false};  // OBS выходит: новых выходов нет
 	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true); // для задач в очереди
 };

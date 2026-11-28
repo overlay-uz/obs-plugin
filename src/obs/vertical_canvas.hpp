@@ -70,15 +70,31 @@ public:
 	/* setup — `OverlayVerticalSetup`: из потока запросов, работа — в потоке интерфейса. */
 	Answer setup(const vertical::Setup &setup);
 
-	/* dual_format — `OverlayVerticalDualFormat`. */
+	/*
+	 * dual_format — двойной формат Twitch из окна «Площадки»; только поток интерфейса.
+	 *
+	 * Заметки:
+	 * - Только вне эфира и у сервиса с улучшенным вещанием; «выкл» возвращает только включённое плагином в
+	 *   этом профиле.
+	 */
 	Answer dual_format(bool on);
+
+	/* DualView — что показать в окне: включён ли, можно ли (Twitch), идёт ли эфир. */
+	struct DualView {
+		bool on = false;
+		bool available = false;
+		bool on_air = false;
+		bool own_enabled = false; // `EnableMultitrackVideo` включил плагин в этом профиле
+	};
+
+	/* dual_view — двойной формат сейчас; только поток интерфейса. */
+	DualView dual_view();
 
 	/* tell_state — `OverlayVerticalState` серверу: после hello и на каждую смену. */
 	void tell_state();
 
 private:
 	Answer setup_here(const vertical::Setup &setup);
-	Answer dual_here(bool on);
 	vertical::Gate gate();
 	std::string state_here();
 	void queue_refresh();

@@ -24,13 +24,8 @@ struct PerMinute {
 };
 
 const PerMinute PER_MINUTE[] = {
-	{"OverlaySetupScene", 6},         // каждое нажатие «Поставить в OBS» — два источника
-	{"OverlayMultistreamConfirm", 3}, // каждое — окно в OBS стримера
-	{"OverlayMultistreamStart", 30},  // сервер шлёт его на старт эфира и после hello
-	{"OverlayMultistreamStop", 30},   // цель выключили в панели
-	{"OverlayMultistreamForget", 10}, // цель удалена или сменила ключ
-	{"OverlayVerticalSetup", 6},      // каждое нажатие «Поставить вертикаль»
-	{"OverlayVerticalDualFormat", 6}, // каждое нажатие «Двойной формат»
+	{"OverlaySetupScene", 6},    // каждое нажатие «Поставить в OBS» — два источника
+	{"OverlayVerticalSetup", 6}, // каждое нажатие «Поставить вертикаль»
 };
 
 /* Window — окно счёта: отметки, предел и длина окна. */

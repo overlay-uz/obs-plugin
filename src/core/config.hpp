@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "dock_ids.hpp"
+#include "local_targets.hpp"
+#include "room_flags.hpp"
 #include "overlay.hpp"
 
 namespace overlay {
@@ -28,11 +30,11 @@ struct Config {
 	std::string server = DEFAULT_SERVER;
 	MicTarget mic;
 	std::string token;
-	std::vector<dock::DockInfo> docks;      // доки, которые сервер добавил к вшитым
-	std::vector<std::string> placed;        // доки, уже показанные по умолчанию один раз
-	bool cues = true;                       // свой переключатель сигналов дока
-	std::string targets_secret;             // секрет установки для отпечатков целей, под DPAPI (base64)
-	std::vector<std::string> target_prints; // отпечатки целей мультистрима, разрешённые в окне
+	std::vector<dock::DockInfo> docks;        // доки, которые сервер добавил к вшитым
+	std::vector<std::string> placed;          // доки, уже показанные по умолчанию один раз
+	bool cues = true;                         // свой переключатель сигналов дока
+	std::vector<local::StoredTarget> targets; // площадки мультистрима из окна, ключи под DPAPI
+	RoomFlags room_flags;                     // что сервер открыл комнате; отвязка закрывает
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */
@@ -50,6 +52,9 @@ struct ConfigRead {
  *   в OBS подменённый док. Сборка для разработки (`OVERLAY_PLAIN_SERVER`) берёт `ws://` на любом хосте.
  */
 bool is_allowed_server(const std::string &url, bool plain_anywhere);
+
+/* forget_pairing — отвязка: токена нет, флаги комнаты закрыты; цели и их ключи остаются стримеру. */
+void forget_pairing(Config &config);
 
 /* parse_config — текст файла → настройки. */
 ConfigRead parse_config(const std::string &text);

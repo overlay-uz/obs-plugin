@@ -8,8 +8,8 @@
 
 #include "dispatch.hpp"
 #include "dock_requests.hpp"
+#include "room_flags.hpp"
 #include "setup.hpp"
-#include "stream_requests.hpp"
 #include "vertical_requests.hpp"
 #include "url.hpp"
 
@@ -23,7 +23,7 @@ namespace overlay {
  *   только то, что плагин назвал в `PluginHello`; незнакомое плагин отвергает кодом 900.
  */
 
-const int WHITELIST_VERSION = 7; // растёт с каждой правкой белого списка и лимитов
+const int WHITELIST_VERSION = 8; // растёт с каждой правкой белого списка и лимитов
 
 /* own_requests — имена своих запросов: они же уходят в `PluginHello`. */
 const std::vector<std::string> &own_requests();
@@ -52,8 +52,8 @@ struct OwnHandlers {
 	std::function<Answer(const std::string &source_uuid)> camera_shot;
 	std::function<Answer(const setup::Ask &ask)> setup_scene;
 	dock::DockHandlers native;
-	stream::StreamHandlers streams;
 	vertical::VerticalHandlers verticals;
+	std::function<void(const RoomFlags &flags)> room_flags;
 };
 
 /* OwnRequest — свой запрос плагина: тип и данные (текст JSON или пусто). */

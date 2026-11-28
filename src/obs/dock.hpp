@@ -24,6 +24,7 @@ namespace overlay {
 struct DockActions {
 	std::function<void()> pair;
 	std::function<void()> cancel;
+	std::function<void()> targets; // окно «overlay.uz · Площадки»
 };
 
 /*
@@ -69,6 +70,9 @@ public:
 	/* show_update — строка об обновлении; `nullptr` — убрать. */
 	void show_update(const Update *update);
 
+	/* show_targets — кнопка «Площадки…»: только в комнате с открытым `multistream`. */
+	void show_targets(bool shown);
+
 	/* show_also — строка «Идёт также на: …» из разбора плагина; пусто — убрать. */
 	void show_also(const std::string &line);
 
@@ -94,6 +98,7 @@ private:
 	QLabel *link_line = nullptr;
 	QLabel *update_line = nullptr;
 	QLabel *also_line = nullptr;
+	QPushButton *targets_button = nullptr;
 	QPushButton *update_button = nullptr;
 	QStackedLayout *pages = nullptr;
 	QWidget *pair_page = nullptr;

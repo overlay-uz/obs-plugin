@@ -84,16 +84,23 @@ void Store::forget_pairing()
 {
 	std::lock_guard<std::mutex> lock(mutex);
 
-	current.token.clear();
+	overlay::forget_pairing(current);
 	write();
 }
 
-void Store::save_targets(const std::string &sealed_secret, const std::vector<std::string> &prints)
+void Store::save_room_flags(const RoomFlags &flags)
 {
 	std::lock_guard<std::mutex> lock(mutex);
 
-	current.targets_secret = sealed_secret;
-	current.target_prints = prints;
+	current.room_flags = flags;
+	write();
+}
+
+void Store::save_targets(const std::vector<local::StoredTarget> &targets)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	current.targets = targets;
 	write();
 }
 

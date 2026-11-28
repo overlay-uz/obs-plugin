@@ -9,6 +9,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "../core/dock_look.hpp"
+
 namespace overlay {
 
 namespace {
@@ -56,6 +58,10 @@ public:
 
 		arrow = new QToolButton(this);
 		arrow->setAutoRaise(true);
+		// Место нажатия — прежнее: меньше становится только сама стрелка.
+		arrow->setMinimumSize(arrow->sizeHint());
+		const int side = dock::fold_arrow_size(arrow->fontMetrics().height());
+		arrow->setIconSize(QSize(side, side));
 		title = plain_label(this);
 		title->setWordWrap(true);
 		// Класс темы `text-heading` в OBS — заголовок страницы (2,5 базы в Yami): только жирность.

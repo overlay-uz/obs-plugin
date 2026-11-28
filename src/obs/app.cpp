@@ -106,6 +106,9 @@ void App::add_dock()
 	actions.cancel = [this] {
 		cancel_pair();
 	};
+	actions.targets = [this] {
+		streams.open_window();
+	};
 
 	QWidget *main_window = static_cast<QWidget *>(obs_frontend_get_main_window());
 	DockPanel *panel_widget = new DockPanel(main_window, std::move(actions));
@@ -279,7 +282,7 @@ void App::start_link(const std::string &token)
 		}
 	};
 	options.revoked = [this] {
-		streams.revoked();
+		streams.take_room_flags(RoomFlags());
 
 		if (dock == nullptr) {
 			store.forget_pairing();
