@@ -342,3 +342,44 @@ OVERLAY_TEST(CanvasWithoutVideoGetsItBackWhenNothingRunsOnIt)
 	CHECK(!vertical::heals_video(vertical::Gate::Ready, false));
 	CHECK(!vertical::heals_video(vertical::Gate::Missing, false));
 }
+
+OVERLAY_TEST(VerticalSceneShowsWithoutAnyServerWord)
+{
+	vertical::ShowFacts facts;
+
+	facts.scene = true;
+	facts.wanted = true;
+	facts.flag_open = true;
+
+	CHECK(vertical::shows_scene(facts));
+}
+
+OVERLAY_TEST(VerticalSceneHidesWhenNothingWantsIt)
+{
+	vertical::ShowFacts facts;
+
+	facts.scene = true;
+	facts.flag_open = true;
+
+	CHECK(!vertical::shows_scene(facts));
+}
+
+OVERLAY_TEST(VerticalSceneHidesWhileTheRoomFlagIsClosed)
+{
+	vertical::ShowFacts facts;
+
+	facts.scene = true;
+	facts.wanted = true;
+
+	CHECK(!vertical::shows_scene(facts));
+}
+
+OVERLAY_TEST(VerticalSceneNeedsOurScene)
+{
+	vertical::ShowFacts facts;
+
+	facts.wanted = true;
+	facts.flag_open = true;
+
+	CHECK(!vertical::shows_scene(facts));
+}

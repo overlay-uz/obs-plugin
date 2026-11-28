@@ -142,6 +142,22 @@ Gate gate_of(const CanvasFacts &facts);
  */
 bool heals_video(Gate gate, bool canvas_busy);
 
+/* ShowFacts — что решает, показывает ли канал холста нашу сцену. */
+struct ShowFacts {
+	bool scene = false;     // на нашем холсте есть наша сцена
+	bool wanted = false;    // 9:16 нужна (`local::canvas_wanted`)
+	bool flag_open = false; // флаг комнаты `vertical` открыт
+};
+
+/*
+ * shows_scene — показать ли нашу сцену в канале 0 холста: есть, нужна и флаг открыт.
+ *
+ * Заметки:
+ * - Слова сервера здесь нет: он нужен, только чтобы холст построить. Холст, построенный раньше,
+ *   показывает картинку и без связи с сервером, иначе цель 9:16 ушла бы в эфир чёрной.
+ */
+bool shows_scene(const ShowFacts &facts);
+
 /* CanvasStep — что сделать с холстом перед сценой. */
 enum class CanvasStep { Use, Create, Reset, Refuse };
 

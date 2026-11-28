@@ -275,6 +275,11 @@ bool heals_video(Gate gate, bool canvas_busy)
 	return gate == Gate::NoVideo && !canvas_busy;
 }
 
+bool shows_scene(const ShowFacts &facts)
+{
+	return facts.scene && facts.wanted && facts.flag_open;
+}
+
 CanvasStep canvas_step(Gate gate, bool streaming)
 {
 	if (gate == Gate::Ready) {

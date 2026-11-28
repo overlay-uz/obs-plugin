@@ -80,11 +80,8 @@ void Streams::start(StreamsOptions options)
 	vertical_options.wanted = [this] {
 		return wanted_now();
 	};
-	vertical_options.server_on = [this] {
-		return store.config().vertical_on;
-	};
-	vertical_options.save_on = [this](bool on) {
-		store.save_vertical_on(on);
+	vertical_options.flag_open = [this] {
+		return vertical_open.load();
 	};
 	vertical_options.ready = [this] {
 		canvas_ready();

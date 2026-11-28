@@ -145,15 +145,26 @@ void VerticalCanvas::find()
 	refresh_wanted();
 }
 
+/* shown — показывает ли канал нашу сцену сейчас (`vertical::shows_scene`). */
+bool VerticalCanvas::shown(obs_scene_t *scene)
+{
+	vertical::ShowFacts facts;
+
+	facts.scene = scene != nullptr;
+	facts.wanted = options.wanted && options.wanted();
+	facts.flag_open = options.flag_open && options.flag_open();
+
+	return vertical::shows_scene(facts);
+}
+
 void VerticalCanvas::refresh_wanted()
 {
-	bool shown = options.wanted && options.wanted() && options.server_on && options.server_on();
 	obs_scene_t *scene = gate() != vertical::Gate::Missing ? our_scene(canvas) : nullptr;
 
 	heal();
 
 	if (scene != nullptr) {
-		obs_canvas_set_channel(canvas, 0, shown ? obs_scene_get_source(scene) : nullptr);
+		obs_canvas_set_channel(canvas, 0, shown(scene) ? obs_scene_get_source(scene) : nullptr);
 	}
 
 	obs_scene_release(scene);
@@ -305,7 +316,6 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 			return failure(vertical::NOT_FOUND, "no vertical canvas");
 		}
 
-		options.save_on(false);
 		obs_canvas_set_channel(canvas, 0, nullptr);
 		tell_state();
 
@@ -345,7 +355,6 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 	}
 
 	feeds = setup.feeds;
-	options.save_on(true);
 	obs_scene_release(scene);
 	refresh_wanted();
 
@@ -425,7 +434,7 @@ std::string VerticalCanvas::state_here()
 	obs_scene_t *scene = our_scene(canvas);
 
 	facts.ready = ready || gate() == vertical::Gate::NoVideo;
-	facts.on = facts.ready && options.server_on && options.server_on();
+	facts.on = facts.ready && shown(scene);
 	facts.scene = scene != nullptr;
 	facts.dual_format = vertical::dual_word(dual_facts(uuid));
 	obs_scene_release(scene);

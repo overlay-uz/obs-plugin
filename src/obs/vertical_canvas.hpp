@@ -22,8 +22,7 @@ struct VerticalOptions {
 	std::function<void()> lost;                                           // холст удалён: гасить его цели
 	std::function<bool()> busy;                                           // на холсте идёт наш выход
 	std::function<bool()> wanted;                                         // нужен ли холст (`local::canvas_wanted`)
-	std::function<bool()> server_on;                                      // сервер включил вертикаль
-	std::function<void(bool on)> save_on;                                 // запомнить слово сервера
+	std::function<bool()> flag_open;                                      // флаг комнаты `vertical` открыт
 	std::function<void()> ready;                                          // настройка поставила холст
 	AppOrigin origin;
 };
@@ -61,7 +60,7 @@ public:
 	void set_clearing(bool on);
 
 	/*
-	 * refresh_wanted — холст по нужде: нужен — видео и сцена в канале (если сервер включил вертикаль), не нужен —
+	 * refresh_wanted — холст по нужде: нужен — видео и сцена в канале (`vertical::shows_scene`), не нужен —
 	 * пустой канал; только поток интерфейса.
 	 *
 	 * Заметки:
@@ -118,6 +117,7 @@ private:
 	std::string state_here();
 	void queue_refresh();
 	void heal();
+	bool shown(obs_scene_t *scene);
 
 	VerticalOptions options;
 	std::mutex mutex;               // `last_state`: его читает поток связи после hello

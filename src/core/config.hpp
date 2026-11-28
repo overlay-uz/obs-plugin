@@ -35,7 +35,6 @@ struct Config {
 	bool cues = true;                         // свой переключатель сигналов дока
 	std::vector<local::StoredTarget> targets; // площадки мультистрима из окна, ключи под DPAPI
 	RoomFlags room_flags;                     // что сервер открыл комнате; отвязка закрывает
-	bool vertical_on = false;                 // сервер включил вертикаль (`OverlayVerticalSetup {on}`)
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */

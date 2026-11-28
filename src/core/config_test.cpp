@@ -180,6 +180,18 @@ OVERLAY_TEST(SavedConfigDropsTheOldPrintStore)
 	CHECK(text.find("extra") != std::string::npos);
 }
 
+OVERLAY_TEST(SavedConfigDropsTheServersOldVerticalWord)
+{
+	std::string old_text = R"({"verticalOn":false,"roomFlags":{"multistream":true,"vertical":true}})";
+
+	overlay::ConfigRead read = overlay::parse_config(old_text);
+	std::string text = overlay::config_text(old_text, read.config);
+
+	CHECK(read.problem.empty());
+	CHECK(read.config.room_flags.vertical);
+	CHECK(text.find("verticalOn") == std::string::npos);
+}
+
 OVERLAY_TEST(OlderConfigHasCuesOnAndNoDocks)
 {
 	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\"}");

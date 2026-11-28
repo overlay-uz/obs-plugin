@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QStringList>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -215,7 +216,7 @@ bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &fo
 	return true;
 }
 
-/* live_line — жизнь цели в эфире: кбит/с, переподключение или отказ; вне эфира — пусто. */
+/* live_line — жизнь цели в эфире: Мбит/с, переподключение или отказ; вне эфира — пусто. */
 QString live_line(const local::Row &row, bool live)
 {
 	std::string state = local::wire_state(row.target, row.live);
@@ -225,13 +226,36 @@ QString live_line(const local::Row &row, bool live)
 	}
 
 	if (state == "live" && row.live.kbps >= 0) {
-		return QStringLiteral(" · ") +
-		       word("Streams.Mbps").arg(QString::fromStdString(local::mbps_text(row.live.kbps)));
+		return word("Streams.Mbps").arg(QString::fromStdString(local::mbps_text(row.live.kbps)));
 	}
 
 	const char *key = state == "reconnecting" ? "Streams.Reconnecting" : state == "failed" ? "Streams.Failed" : "";
 
-	return *key == '\0' ? QString() : QStringLiteral(" · ") + word(key);
+	return *key == '\0' ? QString() : word(key);
+}
+
+/*
+ * row_text — строка списка: цель, а под ней, второй строкой, основной ли это эфир и жизнь в эфире.
+ *
+ * Заметки:
+ * - Вторая строка, а не хвост первой: в ширину окна по умолчанию хвост обрезался бы.
+ */
+QString row_text(const local::Row &row, bool is_main, bool live)
+{
+	QStringList second;
+	QString life = live_line(row, live);
+
+	if (is_main) {
+		second << word("Targets.IsMain");
+	}
+
+	if (!life.isEmpty()) {
+		second << life;
+	}
+
+	QString first = target_line(row.target);
+
+	return second.isEmpty() ? first : first + "\n" + second.join(QStringLiteral(" · "));
 }
 
 /* form_of — цель как форма без ключа: правка только включателя ключ не трогает. */
@@ -247,6 +271,9 @@ local::TargetForm form_of(const local::StoredTarget &target)
 
 	return form;
 }
+
+const int WIDTH_CHARS = 80;  // ширина окна по умолчанию в средних знаках шрифта: строка цели целиком
+const int HEIGHT_LINES = 30; // высота по умолчанию в строках шрифта
 
 /*
  * Window — само окно: список целей с включателями, кнопки и двойной формат.
@@ -287,6 +314,9 @@ void Window::build()
 	setWindowTitle(word("Targets.Title"));
 	setAttribute(Qt::WA_DeleteOnClose);
 	list = new QListWidget(this);
+	list->setWordWrap(true);
+	list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	list->setTextElideMode(Qt::ElideNone);
 	hint = note_of(this, word("Targets.PairHint"));
 	dual = new QCheckBox(word("Targets.Dual"), this);
 	dual_note = note_of(this, word("Targets.DualCost"));
@@ -304,6 +334,8 @@ void Window::build()
 	connect(dual, &QCheckBox::clicked, this, [this](bool on) { dual_toggled(on); });
 
 	refresh();
+	setSizeGripEnabled(true);
+	resize(fontMetrics().averageCharWidth() * WIDTH_CHARS, fontMetrics().height() * HEIGHT_LINES);
 }
 
 void Window::add_buttons(QVBoxLayout *layout)
@@ -354,10 +386,7 @@ void Window::refresh()
 	for (const local::Row &row : rows) {
 		const local::StoredTarget &target = row.target;
 		bool is_main = local::is_main_target(target, main);
-		QString text = target_line(target) +
-			       (is_main ? QStringLiteral(" · ") + word("Targets.IsMain") : QString()) +
-			       live_line(row, live);
-		QListWidgetItem *item = new QListWidgetItem(text, list);
+		QListWidgetItem *item = new QListWidgetItem(row_text(row, is_main, live), list);
 
 		shown.push_back(target);
 		item->setFlags(live ? (item->flags() & ~Qt::ItemIsUserCheckable)
