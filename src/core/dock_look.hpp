@@ -29,7 +29,7 @@ struct ButtonState {
 Look button_look(const ButtonState &state);
 
 /*
- * fold_arrow_size — сторона стрелки сворачивания секции в логических пикселях: две трети высоты
+ * fold_arrow_size — сторона стрелки сворачивания секции в логических пикселях: пять шестых высоты
  * строки шрифта, не меньше 6.
  *
  * Заметки:
@@ -37,5 +37,27 @@ Look button_look(const ButtonState &state);
  *   вектором, поэтому она остаётся чёткой.
  */
 int fold_arrow_size(int font_height);
+
+/* grid_columns — колонок в сетке кнопок: не больше двух, как в веб-доке; объявленное число — потолок. */
+int grid_columns(int declared);
+
+/*
+ * switch_slide_ms — сколько ползёт ручка переключателя: 0, если система просит меньше движения.
+ *
+ * Заметки:
+ * - У OBS своей настройки движения нет; Windows говорит её флагом анимаций (`SPI_GETCLIENTAREAANIMATION`).
+ */
+int switch_slide_ms(bool system_animates);
+
+/* CARDS_AT_ONCE — сколько ждущих донатов видно, пока стример не раскрыл остальные. */
+const int CARDS_AT_ONCE = 3;
+
+/*
+ * cards_shown — сколько карточек ждущих показать: первые три по очереди, раскрыто — все.
+ *
+ * Заметки:
+ * - Строка «ещё N», а не своя прокрутка: прокрутка в прокрутке дока ловит колесо мыши посреди эфира.
+ */
+int cards_shown(int waiting, bool expanded);
 
 } // namespace overlay::dock

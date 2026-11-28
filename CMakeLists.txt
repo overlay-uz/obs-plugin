@@ -49,8 +49,10 @@ target_sources(
     src/core/dock_ids.cpp
     src/core/dock_input.cpp
     src/core/dock_look.cpp
+    src/core/dock_own.cpp
     src/core/dock_read.cpp
     src/core/dock_requests.cpp
+    src/core/dock_style.cpp
     src/core/dock_time.cpp
     src/core/dock_view.cpp
     src/core/events.cpp
@@ -75,6 +77,7 @@ target_sources(
     src/core/vertical_requests.cpp
     src/core/whitelist.cpp
     src/obs/app.cpp
+    src/obs/controls_button.cpp
     src/obs/cues.cpp
     src/obs/dock.cpp
     src/obs/dock_elements.cpp
@@ -83,6 +86,7 @@ target_sources(
     src/obs/dock_native.cpp
     src/obs/dock_native_press.cpp
     src/obs/dock_panel.cpp
+    src/obs/dock_switch.cpp
     src/obs/dual_format.cpp
     src/obs/facts.cpp
     src/obs/fold_arrow.cpp
@@ -100,7 +104,6 @@ target_sources(
     src/obs/socket.cpp
     src/obs/store.cpp
     src/obs/streams.cpp
-    src/obs/streams_section.cpp
     src/obs/streams_words.cpp
     src/obs/targets_window.cpp
     src/obs/ui_call.cpp

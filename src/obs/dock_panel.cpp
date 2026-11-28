@@ -2,6 +2,9 @@
 
 #include "dock_panel.hpp"
 
+#include <algorithm>
+
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QScrollArea>
@@ -10,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "../core/dock_look.hpp"
+#include "dock_switch.hpp"
 #include "fold_arrow.hpp"
 
 namespace overlay {
@@ -38,6 +42,20 @@ struct PartInput {
 	const std::vector<dock::ElementPlan> &plans;
 };
 
+const int SECTION_SIDE = 10;     // поля секции слева и справа, как в веб-доке
+const int SECTION_EDGE = 8;      // поля секции сверху и снизу
+const int SECTION_SPACING = 4;   // между строками секции
+const qreal TITLE_SPACING = 110; // разрядка подписи капсом, в процентах
+
+/* spaced — разрядка подписи: таблица стилей Qt её не знает, её даёт шрифт. */
+void spaced(QLabel *label)
+{
+	QFont font = label->font();
+
+	font.setLetterSpacing(QFont::PercentageSpacing, TITLE_SPACING);
+	label->setFont(font);
+}
+
 } // namespace
 
 /*
@@ -57,13 +75,18 @@ public:
 		QVBoxLayout *layout = new QVBoxLayout(this);
 		QHBoxLayout *top = new QHBoxLayout();
 
+		setObjectName("dock-section");
+		setAttribute(Qt::WA_StyledBackground);
+		layout->setContentsMargins(SECTION_SIDE, SECTION_EDGE, SECTION_SIDE, SECTION_EDGE);
+		layout->setSpacing(SECTION_SPACING);
 		arrow = new QToolButton(this);
 		// Место нажатия — прежнее: меньше становится только сама стрелка, своя, а не темы OBS.
 		style_fold_button(arrow);
 		title = plain_label(this);
 		title->setWordWrap(true);
-		// Класс темы `text-heading` в OBS — заголовок страницы (2,5 базы в Yami): только жирность.
-		title->setStyleSheet("font-weight: bold;");
+		// Подпись капсом с разрядкой: цвет, размер и жирность — в своей таблице стилей (`dock_style`).
+		title->setObjectName("dock-section-title");
+		spaced(title);
 		summary = plain_label(this);
 		set_class(summary, "text-muted");
 		top->addWidget(arrow);
@@ -95,7 +118,7 @@ public:
 	void show_section(const dock::Section &section, const dock::SectionPlan &plan)
 	{
 		id = section.id;
-		title->setText(plain(section.title));
+		title->setText(plain(section.title).toUpper());
 		summary->setText(plain(section.summary));
 		upgrade->setVisible(section.unknown > 0);
 
@@ -230,16 +253,78 @@ ViewPanel::ViewPanel(QWidget *parent, DockInput given, FoldMemory memory)
 
 	QScrollArea *scroll = new QScrollArea(this);
 
+	setObjectName("dock-panel");
+	scroll->setObjectName("dock-scroll");
 	scroll->setWidgetResizable(true);
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	scroll->setFrameShape(QFrame::NoFrame);
 	content = new QWidget(scroll);
+	content->setObjectName("dock-content");
 	column = new QVBoxLayout(content);
+	column->setContentsMargins(0, 0, 0, 0);
+	column->setSpacing(0);
 	column->addStretch(1);
 	scroll->setWidget(content);
 	pages->addWidget(scroll);
 
 	show_note("Native.Unpaired");
+	restyle();
+}
+
+void ViewPanel::changeEvent(QEvent *event)
+{
+	QWidget::changeEvent(event);
+
+	QEvent::Type type = event->type();
+
+	if (type == QEvent::PaletteChange || type == QEvent::FontChange || type == QEvent::StyleChange) {
+		restyle();
+	}
+}
+
+void ViewPanel::restyle()
+{
+	QString style = QString::fromStdString(dock::ours_style(style_input(this)));
+
+	if (style != styleSheet()) {
+		setStyleSheet(style);
+	}
+}
+
+void ViewPanel::show_own(const std::optional<dock::Section> &section)
+{
+	if (!section.has_value()) {
+		if (own != nullptr) {
+			own->hide();
+		}
+
+		return;
+	}
+
+	bool first = own == nullptr;
+
+	if (first) {
+		own = new SectionBox(content, input, folds);
+	}
+
+	own->show_section(*section, dock::own_plan(*section, first));
+	own->show();
+	place_own();
+}
+
+void ViewPanel::place_own()
+{
+	if (own == nullptr) {
+		return;
+	}
+
+	column->removeWidget(own);
+
+	auto anchor = sections.find(dock::OWN_AFTER);
+	int last = column->count() - 1;
+	int at = anchor != sections.end() ? column->indexOf(anchor->second) + 1 : last;
+
+	column->insertWidget(std::clamp(at, 0, last), own);
 }
 
 void ViewPanel::show_note(const char *key)
@@ -283,12 +368,18 @@ void ViewPanel::order(const dock::Dock &dock)
 			column->insertWidget(static_cast<int>(i), box);
 		}
 	}
+
+	place_own();
 }
 
 void ViewPanel::refresh(const DockLive &live)
 {
 	for (auto &entry : sections) {
 		entry.second->refresh(live);
+	}
+
+	if (own != nullptr) {
+		own->refresh(live);
 	}
 }
 

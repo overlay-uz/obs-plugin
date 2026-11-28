@@ -48,10 +48,9 @@ void Streams::start(StreamsOptions options)
 {
 	MultistreamOptions multistream_options;
 	std::function<void(const char *type, const char *data)> event = options.event;
-	QPointer<DockPanel> dock = options.dock;
 
 	send = options.event;
-	this->dock = options.dock;
+	own_lines = options.own_lines;
 	multistream_options.allowed = [this] {
 		return starts_allowed(flags_now());
 	};
@@ -126,7 +125,6 @@ RoomFlags Streams::flags_now()
 
 void Streams::take_room_flags(const RoomFlags &flags)
 {
-	QPointer<DockPanel> panel = dock;
 	bool shown = flags.multistream;
 
 	multistream_open = flags.multistream;
@@ -136,13 +134,8 @@ void Streams::take_room_flags(const RoomFlags &flags)
 		QMetaObject::invokeMethod(qApp, [this] { add_tools_item(); }, Qt::QueuedConnection);
 	}
 
-	if (panel != nullptr) {
-		panel->post([panel, shown] {
-			if (panel != nullptr) {
-				panel->show_targets(shown);
-			}
-		});
-	}
+	QMetaObject::invokeMethod(qApp, [this, shown] { controls.show(shown); }, Qt::QueuedConnection);
+	post_lines();
 }
 
 void Streams::open_window()
@@ -300,26 +293,41 @@ void Streams::sample_main()
 	tell_state();
 }
 
-/* show_section — строки секции дока словами плагина; в поток интерфейса. */
+/* show_section — строки своей секции дока словами плагина. */
 void Streams::show_section(const local::StateInput &input)
 {
 	local::MainLine main;
-	QPointer<DockPanel> panel = dock;
 
 	main.name = main_name(input.main);
 	main.live = obs_frontend_streaming_active();
 	main.kbps = main_kbps;
 
-	std::vector<SectionLine> lines =
+	std::vector<dock::OwnLine> lines =
 		section_lines(local::section_rows(main, input.rows, input.dual_format), main_dropped);
 
-	if (panel != nullptr) {
-		panel->post([panel, lines] {
-			if (panel != nullptr) {
-				panel->show_streams(lines);
-				refresh_targets_window();
-			}
-		});
+	{
+		std::lock_guard<std::mutex> lock(lines_mutex);
+
+		last_lines = std::move(lines);
+	}
+
+	post_lines();
+	QMetaObject::invokeMethod(qApp, [] { refresh_targets_window(); }, Qt::QueuedConnection);
+}
+
+/* post_lines — последние строки в док, пока открыт `multistream`; закрыт — секции нет. */
+void Streams::post_lines()
+{
+	std::vector<dock::OwnLine> lines;
+
+	if (multistream_open) {
+		std::lock_guard<std::mutex> lock(lines_mutex);
+
+		lines = last_lines;
+	}
+
+	if (own_lines) {
+		own_lines(std::move(lines));
 	}
 }
 
@@ -399,6 +407,14 @@ void Streams::multistream_event(enum obs_frontend_event event)
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
 		ui_close();
 		multistream.stop_all(true);
+	}
+
+	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
+		QWidget *window = static_cast<QWidget *>(obs_frontend_get_main_window());
+
+		controls.attach(window, QString::fromUtf8(obs_module_text("Targets.Controls")),
+				[this] { open_window(); });
+		controls.show(multistream_open);
 	}
 
 	bool profile = event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED;

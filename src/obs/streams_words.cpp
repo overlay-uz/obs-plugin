@@ -63,12 +63,12 @@ std::string main_name(local::MainKind main)
 	return word("Streams.MainOther");
 }
 
-std::vector<SectionLine> section_lines(const std::vector<local::SectionRow> &rows, int dropped_tenths)
+std::vector<dock::OwnLine> section_lines(const std::vector<local::SectionRow> &rows, int dropped_tenths)
 {
-	std::vector<SectionLine> lines;
+	std::vector<dock::OwnLine> lines;
 
 	for (const local::SectionRow &row : rows) {
-		SectionLine line;
+		dock::OwnLine line;
 
 		line.text = head_of(row);
 		line.trouble = row.trouble;

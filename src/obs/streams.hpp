@@ -4,14 +4,17 @@
 
 #include <atomic>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <vector>
 
 #include <QPointer>
 
 #include <obs-frontend-api.h>
 
+#include "../core/dock_own.hpp"
 #include "../core/overlay.hpp"
-#include "dock.hpp"
+#include "controls_button.hpp"
 #include "multistream.hpp"
 #include "store.hpp"
 #include "targets_window.hpp"
@@ -19,10 +22,10 @@
 
 namespace overlay {
 
-/* StreamsOptions — куда идут события плагина (через фильтр к серверу) и где строка «Идёт также на». */
+/* StreamsOptions — куда идут события плагина (через фильтр к серверу) и строки своей секции дока. */
 struct StreamsOptions {
 	std::function<void(const char *type, const char *data)> event;
-	QPointer<DockPanel> dock;
+	std::function<void(std::vector<dock::OwnLine> lines)> own_lines; // в доке «Здоровье»; пусто — убрать
 	AppOrigin origin;
 };
 
@@ -34,8 +37,8 @@ struct StreamsOptions {
  * - Цели стартуют и гаснут сами, без сервера: старт эфира, его конец (и `STOPPING`, и упавший сам
  *   `STOPPED`), смена профиля, выход из OBS; смена коллекции гасит только цели вертикали (`failed`), холст
  *   уходит с коллекцией, а цели основного холста на общем кодировщике идут дальше.
- * - Всё новое стоит за флагами комнаты: закрытый `multistream` прячет «Площадки…» и не стартует цели (уже
- *   идущие доживают эфир), закрытый `vertical` прячет двойной формат.
+ * - Всё новое стоит за флагами комнаты: закрытый `multistream` прячет кнопку площадок и свою секцию и не
+ *   стартует цели (уже идущие доживают эфир), закрытый `vertical` прячет двойной формат.
  * - Холст ищется при загрузке, смене коллекции и `CANVAS_*`, а отпускается до `ClearCanvases`; не стало
  *   холста — гаснут цели вертикали.
  */
@@ -74,6 +77,7 @@ private:
 	std::string main_codec();
 	void sample_main();
 	void show_section(const local::StateInput &input);
+	void post_lines();
 	void add_tools_item();
 	DualLine dual_line();
 	void vertical_event(enum obs_frontend_event event);
@@ -81,7 +85,10 @@ private:
 	Multistream multistream;
 	VerticalCanvas vertical;
 	Store &store;
-	QPointer<DockPanel> dock;
+	std::function<void(std::vector<dock::OwnLine> lines)> own_lines;
+	std::mutex lines_mutex;                // `last_lines`: поток состояния пишет, поток флагов читает
+	std::vector<dock::OwnLine> last_lines; // строки выходов последнего состояния
+	ControlsButton controls;               // только поток интерфейса
 	std::function<void(const char *type, const char *data)> send;
 	std::atomic<bool> multistream_open{false}; // флаг комнаты `multistream`, из `config.json` и от сервера
 	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`

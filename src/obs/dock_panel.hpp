@@ -4,11 +4,13 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 
 #include <QWidget>
 
 #include "../core/dock_diff.hpp"
+#include "../core/dock_own.hpp"
 #include "dock_elements.hpp"
 
 class QLabel;
@@ -54,7 +56,15 @@ public:
 	/* number — поле `number` по id; нет его — `nullptr`. */
 	NumberBox *number(const std::string &id) const;
 
+	/* show_own — своя секция плагина под `dock::OWN_AFTER`; пусто — спрятать. */
+	void show_own(const std::optional<dock::Section> &section);
+
+protected:
+	void changeEvent(QEvent *event) override;
+
 private:
+	void restyle();
+	void place_own();
 	void clear();
 	void order(const dock::Dock &dock);
 
@@ -66,6 +76,7 @@ private:
 	QWidget *content = nullptr;
 	QVBoxLayout *column = nullptr;
 	std::map<std::string, SectionBox *> sections;
+	SectionBox *own = nullptr; // своя секция плагина: вид сервера её не трогает
 };
 
 } // namespace overlay

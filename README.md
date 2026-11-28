@@ -42,7 +42,8 @@ the dock asks to link again, the device was unlinked in the dashboard: press **L
 
 **How do I update?** Close OBS, download the new installer from the latest release and run it. Your link stays.
 
-**How do I uninstall?** Windows **Settings → Apps**, find overlay.uz and remove it.
+**How do I uninstall?** Windows **Settings → Apps**, find overlay.uz and remove it. It asks whether to remove the
+plugin's settings too (the link and the sealed platform keys); say **No** to keep the link for a reinstall.
 
 **How do I unlink?** In the overlay.uz dashboard: **Connections → the OBS card → Unlink**. The docks in OBS go back to the **Link**
 button.
@@ -54,6 +55,26 @@ button.
   brightness numbers (a 16×9 grid) of the camera that is on air.
 - It keeps no overlay.uz secrets on your computer. It keeps only its own key for your link, and you can revoke it
   in the dashboard.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [Members team](https://github.com/orgs/overlay-uz/teams/members)
+- Approvers: [Owners](https://github.com/orgs/overlay-uz/people?query=role%3Aowner)
+
+Every release is built by GitHub Actions from a tagged commit of this repository, and each signing request is approved
+by hand.
+
+### Privacy
+
+This plugin connects to overlay.uz only after you press **Link** in its dock, and stays connected once you confirm the
+link in the overlay.uz dashboard; it streams to the platforms you add in its «Platforms» window. It sends overlay.uz
+the state of your OBS (scenes, sources, stream health) and of your streams (which platforms are live, their address
+host and bitrate), never your stream keys; while overlay.uz shows them, also your microphone level and 144 brightness
+numbers of the camera that is on air, never a picture. It does not transfer information to other networked systems
+unless you ask it to. See the [overlay.uz privacy policy](https://overlay.uz/en/privacy/). To stop it, unlink this OBS
+in the dashboard or uninstall the plugin.
 
 ## For developers
 

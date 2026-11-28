@@ -17,6 +17,7 @@
 #include "../core/dock_ids.hpp"
 #include "../core/dock_time.hpp"
 #include "dock_panel.hpp"
+#include "../core/dock_own.hpp"
 #include "link.hpp"
 
 class QDockWidget;
@@ -90,6 +91,9 @@ public:
 
 	/* web_dock — сервер прислал адрес веб-дока: родного дока у этой комнаты нет. */
 	void web_dock();
+
+	/* show_streams — строки выходов своей секцией в доке `dock::OWN_DOCK`; пусто — убрать; из любого потока. */
+	void show_streams(std::vector<dock::OwnLine> lines);
 
 	/* shut — OBS выходит: часы и очередь `post` уходят, дальше всё молчит. */
 	void shut();

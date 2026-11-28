@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "../core/dock_own.hpp"
 #include "../core/local_targets.hpp"
-#include "streams_section.hpp"
 
 namespace overlay {
 
@@ -17,6 +17,6 @@ std::string main_name(local::MainKind main);
  * section_lines — строки секции «Мультистрим и вертикаль» словами плагина (`ru` или `en` по языку OBS):
  * «YouTube 9:16 · 5.9 Мбит/с», «Twitch (основной) · 6.0 Мбит/с · потеряно 0.3%», беда — с кодом словами.
  */
-std::vector<SectionLine> section_lines(const std::vector<local::SectionRow> &rows, int dropped_tenths);
+std::vector<dock::OwnLine> section_lines(const std::vector<local::SectionRow> &rows, int dropped_tenths);
 
 } // namespace overlay

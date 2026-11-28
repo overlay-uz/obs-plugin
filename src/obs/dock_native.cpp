@@ -424,6 +424,17 @@ ViewPanel *NativeDocks::panel_of(const std::string &dock_id) const
 	return found == panels.end() ? nullptr : found->second.data();
 }
 
+void NativeDocks::show_streams(std::vector<dock::OwnLine> lines)
+{
+	post([this, lines] {
+		ViewPanel *panel = panel_of(dock::OWN_DOCK);
+
+		if (panel != nullptr) {
+			panel->show_own(dock::streams_section(obs_module_text("Streams.Title"), lines));
+		}
+	});
+}
+
 QDockWidget *NativeDocks::obs_dock(const std::string &dock_id) const
 {
 	ViewPanel *panel = panel_of(dock_id);

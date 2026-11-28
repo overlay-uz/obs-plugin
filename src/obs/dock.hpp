@@ -10,7 +10,6 @@
 
 #include "../core/overlay.hpp"
 #include "link.hpp"
-#include "streams_section.hpp"
 
 class QCefWidget;
 class QLabel;
@@ -25,7 +24,6 @@ namespace overlay {
 struct DockActions {
 	std::function<void()> pair;
 	std::function<void()> cancel;
-	std::function<void()> targets; // окно «overlay.uz · Площадки»
 };
 
 /*
@@ -71,12 +69,6 @@ public:
 	/* show_update — строка об обновлении; `nullptr` — убрать. */
 	void show_update(const Update *update);
 
-	/* show_targets — секция «Мультистрим и вертикаль»: только в комнате с открытым `multistream`. */
-	void show_targets(bool shown);
-
-	/* show_streams — строки секции из выходов плагина; пусто — вне эфира. */
-	void show_streams(const std::vector<SectionLine> &lines);
-
 	/* shut — закрыть браузер, пока CEF жив: зовётся при выходе из OBS. */
 	void shut();
 
@@ -98,7 +90,6 @@ private:
 	std::string pair_url;
 	QLabel *link_line = nullptr;
 	QLabel *update_line = nullptr;
-	StreamsSection *streams = nullptr;
 	QPushButton *update_button = nullptr;
 	QStackedLayout *pages = nullptr;
 	QWidget *pair_page = nullptr;

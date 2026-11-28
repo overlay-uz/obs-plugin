@@ -6,8 +6,10 @@
 ; - Перед установкой уходит ручная копия в <OBS>\obs-plugins\64bit\ с её data (папку OBS ищет по
 ;   реестру: запись его установщика, затем Steam); не ушла — установщик её называет и
 ;   останавливается: две копии загрузил бы OBS 32. Пока OBS открыт (мьютекс OBSStudioCore), он ждёт.
-; - Ничего секретного внутри нет: модуль, data и лицензии; config.json с токеном устройства лежит в
-;   настройках OBS и при удалении остаётся. Удаление убирает оба вида.
+; - Ничего секретного внутри нет: модуль, data и лицензии. Удаление убирает всё, что поставил установщик, оба вида,
+;   и спрашивает (по умолчанию «Нет», в тихом режиме не спрашивает), убрать ли и настройки плагина:
+;   %APPDATA%\obs-studio\plugin_config\overlay-uz\ с config.json, привязкой и запечатанными ключами.
+;   Перед установкой — страница о том, что плагин передаёт и куда (privacy-<язык>.txt), и лицензия GPL.
 ; Сборка: iscc /DMyAppVersion=<версия> /DSourceDir=<release\RelWithDebInfo\overlay-uz> /DOutputDir=<папка>
 
 #ifndef MyAppVersion
@@ -47,8 +49,8 @@ LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayName={#MyAppName}
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "privacy-en.txt"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"; InfoBeforeFile: "privacy-ru.txt"
 
 [Files]
 Source: "{#SourceDir}\bin\64bit\{#MyAppId}.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -65,6 +67,8 @@ ru.SetupAppRunningError=OBS Studio открыт. Закройте OBS и наж�
 
 [CustomMessages]
 en.CopyStays=An older copy of the plugin in the OBS folder could not be removed:%n%n%1%n%nClose OBS, delete this file by hand or run the installer as an administrator, then try again.
+en.RemoveSettings=Also remove the plugin's settings: the link to overlay.uz and the sealed platform keys?
+ru.RemoveSettings=Удалить и настройки плагина: привязку к overlay.uz и зашифрованные ключи площадок?
 ru.CopyStays=Не удалось убрать старую копию плагина из папки OBS:%n%n%1%n%nЗакройте OBS, удалите этот файл вручную или запустите установщик от имени администратора и попробуйте снова.
 
 [UninstallDelete]
@@ -145,4 +149,26 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := RemoveManualCopy();
+end;
+
+{ Папка настроек плагина, как её находит OBS: obs_module_config_path -> %APPDATA%\obs-studio\plugin_config\<модуль>. }
+function SettingsDir(): String;
+begin
+  Result := ExpandConstant('{userappdata}\obs-studio\plugin_config\{#MyAppId}');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Settings: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    exit;
+
+  Settings := SettingsDir();
+
+  if UninstallSilent() or not DirExists(Settings) then
+    exit;
+
+  if MsgBox(CustomMessage('RemoveSettings'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(Settings, True, True, True);
 end;

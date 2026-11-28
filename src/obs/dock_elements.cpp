@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "../core/dock_time.hpp"
+#include "dock_switch.hpp"
 #include "../core/level.hpp"
 #include "dock_fit_layout.hpp"
 #include "dock_lists.hpp"
@@ -41,13 +42,21 @@ void set_text(QLabel *label, const QString &text)
 	}
 }
 
-QString mark_class(dock::Mark mark)
+/* dot_color — цвет точки связи: зелёная, серая или красная, одна на обе темы. */
+QString dot_color(dock::Mark mark)
 {
 	if (mark == dock::Mark::Up) {
-		return "text-success";
+		return "#22C55E";
 	}
 
-	return mark == dock::Mark::Down ? "text-danger" : "text-muted";
+	return mark == dock::Mark::Down ? "#EF4444" : "#71717A";
+}
+
+/* dot_text — точка цветом связи и имя цветом текста: строка `status` веб-дока. */
+QString dot_text(const dock::LinkMark &mark)
+{
+	return "<span style='color:" + dot_color(mark.state) + "'>" + QString::fromUtf8(DOT) + "</span>&nbsp;" +
+	       plain(mark.name).toHtmlEscaped();
 }
 
 /*
@@ -63,6 +72,7 @@ public:
 	{
 		row->setContentsMargins(0, 0, 0, 0);
 		live = plain_label(this);
+		live->setObjectName("dock-live");
 		live->setWordWrap(false);
 		row->addWidget(live);
 	}
@@ -82,8 +92,9 @@ public:
 			QLabel *link = plain_label(this);
 
 			link->setWordWrap(false);
-			link->setText(QString::fromUtf8(DOT) + " " + plain(mark.name));
-			set_class(link, mark_class(mark.state));
+			link->setTextFormat(Qt::RichText);
+			link->setText(dot_text(mark));
+			link->setToolTip(plain(mark.name));
 			row->addWidget(link);
 			links.push_back(link);
 		}
@@ -178,7 +189,7 @@ private:
  */
 class ToggleWidget : public ElementWidget {
 public:
-	ToggleWidget(QWidget *parent, const DockInput &input) : ElementWidget(parent), box(new ElidedCheck(this))
+	ToggleWidget(QWidget *parent, const DockInput &input) : ElementWidget(parent), box(new SwitchCheck(this))
 	{
 		QVBoxLayout *layout = new QVBoxLayout(this);
 
@@ -214,7 +225,7 @@ public:
 	}
 
 private:
-	ElidedCheck *box;
+	SwitchCheck *box;
 	std::string id;
 	bool served = false;
 	bool local = false;
@@ -375,11 +386,13 @@ NumberBox::NumberBox(QWidget *parent) : ElementWidget(parent)
 
 	label = plain_label(this);
 	edit = new QLineEdit(this);
+	edit->setObjectName("dock-number");
 	unit = plain_label(this);
 	row->setContentsMargins(0, 0, 0, 0);
 	row->addWidget(label);
-	row->addWidget(edit, 1);
+	row->addWidget(edit);
 	row->addWidget(unit);
+	row->addStretch(1);
 
 	QObject::connect(edit, &QLineEdit::textEdited, this, [this](const QString &text) {
 		dock::NumberText read = dock::read_number(text.toStdString(), range);

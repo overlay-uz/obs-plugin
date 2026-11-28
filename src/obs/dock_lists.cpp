@@ -8,6 +8,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QVBoxLayout>
 
 #include "../core/dock_look.hpp"
@@ -181,12 +182,8 @@ public:
 
 	void show_element(const dock::Element &element) override
 	{
-		clear_layout(layout);
-		cards.clear();
-
-		for (const dock::Card &card : element.cards) {
-			add_card(card);
-		}
+		all = element.cards;
+		rebuild();
 	}
 
 	void refresh(const DockLive &live) override
@@ -197,6 +194,41 @@ public:
 	}
 
 private:
+	/* rebuild — первые карточки по очереди и строка «ещё N», раскрытые — все и «свернуть». */
+	void rebuild()
+	{
+		int waiting = static_cast<int>(all.size());
+		int shown = dock::cards_shown(waiting, expanded);
+
+		clear_layout(layout);
+		cards.clear();
+
+		for (int i = 0; i < shown; i++) {
+			add_card(all[static_cast<size_t>(i)]);
+		}
+
+		if (waiting > dock::CARDS_AT_ONCE) {
+			add_more(waiting - shown);
+		}
+	}
+
+	/* add_more — плоская кнопка под карточками: раскрыть остальные или свернуть их. */
+	void add_more(int hidden)
+	{
+		QPushButton *more = new QPushButton(this);
+
+		more->setObjectName("dock-more");
+		more->setFlat(true);
+		more->setText(hidden > 0 ? input.word("Native.MoreCards").arg(hidden)
+					 : input.word("Native.FewerCards"));
+		layout->addWidget(more);
+
+		QObject::connect(more, &QPushButton::clicked, this, [this] {
+			expanded = !expanded;
+			QMetaObject::invokeMethod(this, [this] { rebuild(); }, Qt::QueuedConnection);
+		});
+	}
+
 	void add_card(const dock::Card &card)
 	{
 		QFrame *frame = new QFrame(this);
@@ -207,7 +239,9 @@ private:
 		FitGrid *button_grid = new FitGrid();
 
 		frame->setFrameShape(QFrame::StyledPanel);
-		set_class(amount, "text-success");
+		frame->setObjectName("dock-card");
+		title->setObjectName("dock-card-title");
+		amount->setObjectName("dock-card-amount");
 		top->addWidget(title, 1);
 		top->addWidget(amount);
 		column->addLayout(top);
@@ -232,6 +266,8 @@ private:
 	DockInput input;
 	QVBoxLayout *layout;
 	std::vector<std::unique_ptr<ButtonSet>> cards;
+	std::vector<dock::Card> all;
+	bool expanded = false; // стример раскрыл всех ждущих
 };
 
 } // namespace
@@ -295,7 +331,7 @@ void ButtonSet::show_buttons(const std::vector<dock::Button> &buttons, int colum
 		widgets.push_back(item.widget);
 	}
 
-	grid->set_declared(columns);
+	grid->set_declared(dock::grid_columns(columns));
 	grid->put(widgets);
 }
 

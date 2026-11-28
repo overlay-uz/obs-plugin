@@ -64,14 +64,6 @@ DockPanel::DockPanel(QWidget *parent, DockActions given) : QWidget(parent), acti
 	link_line->hide();
 	layout->addWidget(link_line);
 
-	streams = new StreamsSection(this, [this] {
-		if (actions.targets) {
-			actions.targets();
-		}
-	});
-	streams->hide();
-	layout->addWidget(streams);
-
 	QHBoxLayout *update_row = new QHBoxLayout();
 
 	update_line = plain_label(this);
@@ -358,16 +350,6 @@ void DockPanel::show_link(LinkState state)
 
 	link_line->setText(word(state == LinkState::Replaced ? "Link.Replaced" : "Link.Lost"));
 	link_line->setVisible(native_page == nullptr || pages->currentWidget() != native_page);
-}
-
-void DockPanel::show_targets(bool shown)
-{
-	streams->setVisible(shown);
-}
-
-void DockPanel::show_streams(const std::vector<SectionLine> &lines)
-{
-	streams->show_lines(lines);
 }
 
 void DockPanel::show_update(const Update *update)

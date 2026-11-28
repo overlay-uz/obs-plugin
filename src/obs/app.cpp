@@ -80,7 +80,7 @@ void App::post_load()
 	StreamsOptions streams_options;
 
 	streams_options.origin = origin;
-	streams_options.dock = dock;
+	streams_options.own_lines = std::bind(&NativeDocks::show_streams, &native, std::placeholders::_1);
 	streams_options.event = std::bind(&App::on_event, this, std::placeholders::_1, std::placeholders::_2);
 	streams.start(std::move(streams_options));
 }
@@ -105,9 +105,6 @@ void App::add_dock()
 	};
 	actions.cancel = [this] {
 		cancel_pair();
-	};
-	actions.targets = [this] {
-		streams.open_window();
 	};
 
 	QWidget *main_window = static_cast<QWidget *>(obs_frontend_get_main_window());
