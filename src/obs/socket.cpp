@@ -59,6 +59,7 @@ bool Socket::open(const SocketOptions &options)
 	bool too_long = Clock::now() >= open_deadline;
 
 	open_deadline = Clock::time_point::max();
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status);
 
 	if (code != CURLE_OK) {
 		last_reason = too_long ? "the server did not finish the handshake in 15 s" : curl_easy_strerror(code);

@@ -145,6 +145,18 @@ Answer run_shot(const json &data, const OwnHandlers &handlers)
 	return handlers.camera_shot(uuid);
 }
 
+/* run_setup — `OverlaySetupScene`: адреса проверены здесь, сцену и источники трогает обработчик. */
+Answer run_setup(const std::string &data, const AppOrigin &origin, const OwnHandlers &handlers)
+{
+	setup::Parsed parsed = setup::parse(data, origin);
+
+	if (!parsed.refusal.empty()) {
+		return refused(parsed.refusal);
+	}
+
+	return handlers.setup_scene(parsed.ask);
+}
+
 bool is_code(const std::string &code)
 {
 	if (code.empty() || code.size() > CODE_LIMIT) {
@@ -175,10 +187,7 @@ const std::vector<std::string> &own_requests()
 {
 	static const std::vector<std::string> names = [] {
 		std::vector<std::string> list = {
-			"OverlayDock",
-			"OverlayMic",
-			"OverlayNotice",
-			"OverlayCameraShot",
+			"OverlayDock", "OverlayMic", "OverlayNotice", "OverlayCameraShot", "OverlaySetupScene",
 		};
 
 		list.insert(list.end(), dock::request_names().begin(), dock::request_names().end());
@@ -224,6 +233,10 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
 
 	if (type == "OverlayNotice") {
 		return run_notice(parsed, origin, handlers);
+	}
+
+	if (type == setup::REQUEST) {
+		return run_setup(request.data, origin, handlers);
 	}
 
 	return run_shot(parsed, handlers);
@@ -289,11 +302,6 @@ PairFrame parse_pair_frame(const std::string &text)
 	if (type == "OverlayPairCode" && is_code(json_text(data, "code"))) {
 		frame.kind = PairKind::Code;
 		frame.code = json_text(data, "code");
-
-		auto expires = data.find("expiresInMs");
-
-		frame.expires_in_ms = expires != data.end() && expires->is_number_integer() ? expires->get<long long>()
-											    : 0;
 	}
 
 	if (type == "OverlayPairShowCode") {
@@ -319,6 +327,11 @@ PairEnd pair_end(bool got_code, int close_code)
 	}
 
 	return close_code == CLOSE_NORMAL ? PairEnd::Expired : PairEnd::Dropped;
+}
+
+PairEnd pair_refused(long http_status)
+{
+	return http_status == 503 || http_status == 429 ? PairEnd::Busy : PairEnd::Failed;
 }
 
 std::string shown_code(const std::string &code)

@@ -9,7 +9,7 @@
 
 namespace overlay::dock {
 
-const Milliseconds SLIDER_QUIET = Milliseconds(150); // ползунок шлёт после стольких тишины, как `ui/volume.ts`
+const Milliseconds SLIDER_QUIET = Milliseconds(150); // ползунок шлёт после стольких тишины, как у ползунка веб-дока
 
 /* NumberRange — пределы поля `number`. */
 struct NumberRange {
@@ -31,8 +31,6 @@ NumberText read_number(const std::string &text, const NumberRange &range);
  *
  * Заметки:
  * - Новый вид не переписывает поле, которое стример правит: его значение ждёт до отправки.
- *
- * Подробно: книга overlay.uz о плагине «Родной док»
  */
 class NumberField {
 public:

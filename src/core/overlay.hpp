@@ -8,6 +8,7 @@
 
 #include "dispatch.hpp"
 #include "dock_requests.hpp"
+#include "setup.hpp"
 #include "url.hpp"
 
 namespace overlay {
@@ -18,11 +19,9 @@ namespace overlay {
  * Заметки:
  * - Провод только растёт: запрос не меняет смысла и вида, новое поле — новый запрос. Сервер шлёт
  *   только то, что плагин назвал в `PluginHello`; незнакомое плагин отвергает кодом 900.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 
-const int WHITELIST_VERSION = 4; // растёт с каждой правкой белого списка и лимитов
+const int WHITELIST_VERSION = 6; // растёт с каждой правкой белого списка и лимитов
 
 /* own_requests — имена своих запросов: они же уходят в `PluginHello`. */
 const std::vector<std::string> &own_requests();
@@ -49,6 +48,7 @@ struct OwnHandlers {
 	std::function<void(const MicTarget &target)> mic;
 	std::function<void(const Update *update)> notice;
 	std::function<Answer(const std::string &source_uuid)> camera_shot;
+	std::function<Answer(const setup::Ask &ask)> setup_scene;
 	dock::DockHandlers native;
 };
 
@@ -71,7 +71,7 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
  *
  * Заметки:
  * - Сервер шлёт `OverlayDock` после каждого hello: тот же адрес после деплоя не перезагружает страницу
- *   в эфире (решение «Задел для доработок виджетов»).
+ *   в эфире.
  * - Потерянная связь адрес не трогает: у страницы свой сокет и свои тревоги. Убирает его только 4002.
  */
 class DockPage {
@@ -119,7 +119,6 @@ enum class PairKind { Other, Code, ShowCode, Paired };
 struct PairFrame {
 	PairKind kind = PairKind::Other;
 	std::string code;
-	long long expires_in_ms = 0;
 	std::string token;
 };
 
@@ -133,7 +132,7 @@ struct PairFrame {
 PairFrame parse_pair_frame(const std::string &text);
 
 /* PairEnd — чем кончилась привязка без токена. */
-enum class PairEnd { Failed, Expired, Dropped, Stopping };
+enum class PairEnd { Failed, Expired, Dropped, Stopping, Busy };
 
 /*
  * pair_end — как назвать конец привязки стримеру.
@@ -143,6 +142,15 @@ enum class PairEnd { Failed, Expired, Dropped, Stopping };
  *   остальное после кода — обрыв, а без кода сервер просто не ответил.
  */
 PairEnd pair_end(bool got_code, int close_code);
+
+/*
+ * pair_refused — как назвать отказ сервера до апгрейда сокета привязки по его коду HTTP.
+ *
+ * Заметки:
+ * - 503 и 429 — стол привязки занят или этот клиент открыл все свои коды: стример жмёт «Привязать»
+ *   через минуту, а не проверяет интернет.
+ */
+PairEnd pair_refused(long http_status);
 
 /* shown_code — код для глаз: `ABC123` → `ABC-123`. */
 std::string shown_code(const std::string &code);

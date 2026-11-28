@@ -35,8 +35,6 @@ namespace overlay {
  * - К выходу из OBS (`EXIT`) всё останавливается раньше, чем окна и CEF начнут исчезать.
  * - Источников и сцен стримера плагин не трогает: это автонастройка, отдельный запрос. Свой скрытый
  *   источник сигналов дока (`Cues`) в сцены не входит.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 class App {
 public:
@@ -72,7 +70,9 @@ private:
 	Worker worker;
 	Pairing pairing;
 	Meter meter;
-	SceneMoves moves;
+	SceneMoves moves{[this](const std::string &data) {
+		on_event(MOVED_EVENT, data.c_str());
+	}};
 	Cues cues;
 	QPointer<DockPanel> dock;
 	NativeDocks native;

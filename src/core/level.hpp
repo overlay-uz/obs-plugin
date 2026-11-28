@@ -4,7 +4,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <string>
+
+#include "overlay.hpp"
 
 namespace overlay {
 
@@ -73,6 +76,30 @@ struct MicTick {
  *   в каждый браузерный источник.
  */
 MicStep mic_step(const MicTick &tick);
+
+/*
+ * MicAim — какой вход слушает измеритель: цель от сервера (`OverlayMic`) и есть ли новая.
+ *
+ * Заметки:
+ * - До первого `OverlayMic` цель — `off`: без сервера плагин не слушает ничего и не шлёт страницам
+ *   25 событий в секунду. Сервер называет цель при каждом подъёме связи.
+ * - `aim` зовёт поток запросов, `take` — поток измерителя.
+ */
+class MicAim {
+public:
+	MicAim();
+
+	/* aim — новая цель, из любого потока. */
+	void aim(const MicTarget &target);
+
+	/* take — новая цель с прошлого `take` в `target`; ложь — её нет, `target` не тронут. */
+	bool take(MicTarget &target);
+
+private:
+	std::mutex mutex;
+	MicTarget next;
+	bool waiting = false;
+};
 
 /* MeterCounts — счёт секунды для `PluginMeter`. */
 struct MeterCounts {

@@ -15,8 +15,7 @@ namespace {
 
 const uint32_t SHOT_WIDTH = 64;
 const uint32_t SHOT_HEIGHT = 36;
-const int RESOURCE_NOT_FOUND = 600; // obs-websocket: ResourceNotFound
-const int PROCESSING_FAILED = 702;  // obs-websocket: RequestProcessingFailed
+const int PROCESSING_FAILED = 702; // obs-websocket: RequestProcessingFailed
 
 Answer failure(int code, const char *comment)
 {
@@ -45,9 +44,7 @@ bool draw_source(obs_source_t *source, gs_texrender_t *target)
 	gs_ortho(0.0f, width, 0.0f, height, -100.0f, 100.0f);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
-	obs_source_inc_showing(source);
 	obs_source_video_render(source);
-	obs_source_dec_showing(source);
 	gs_blend_state_pop();
 	gs_texrender_end(target);
 
@@ -106,15 +103,25 @@ std::string take_digest(obs_source_t *source)
 Answer camera_shot(const std::string &source_uuid)
 {
 	obs_source_t *source = obs_get_source_by_uuid(source_uuid.c_str());
+	ShotSource facts;
 
-	if (source == nullptr) {
-		return failure(RESOURCE_NOT_FOUND, "no source with this uuid");
+	if (source != nullptr) {
+		const char *kind = obs_source_get_unversioned_id(source);
+
+		facts.found = true;
+		facts.kind = kind == nullptr ? "" : kind;
+		facts.showing = obs_source_showing(source);
+		facts.has_picture = obs_source_get_width(source) > 0 && obs_source_get_height(source) > 0;
 	}
 
-	bool has_picture = obs_source_get_width(source) > 0 && obs_source_get_height(source) > 0;
-	std::string digest = has_picture ? take_digest(source) : "";
+	ShotVerdict verdict = shot_verdict(facts);
+	std::string digest = verdict.code == 0 ? take_digest(source) : "";
 
 	obs_source_release(source);
+
+	if (verdict.code != 0) {
+		return failure(verdict.code, verdict.comment);
+	}
 
 	if (digest.empty()) {
 		return failure(PROCESSING_FAILED, "the source has no picture");

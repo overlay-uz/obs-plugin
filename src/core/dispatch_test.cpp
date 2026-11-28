@@ -52,9 +52,17 @@ overlay::Answer ready_answer(const std::string &data)
 OVERLAY_TEST(WhitelistHoldsTheRequestsOfStepThree)
 {
 	const char *allowed[] = {
-		"GetVersion",   "GetStats",         "GetVideoSettings",      "GetStreamStatus",
-		"GetSceneList", "GetSceneItemList", "GetGroupSceneItemList", "GetSceneItemTransform",
-		"GetInputList", "GetInputSettings", "SetSceneItemEnabled",   "PressInputPropertiesButton",
+		"GetStats",
+		"GetVideoSettings",
+		"GetStreamStatus",
+		"GetSceneList",
+		"GetSceneItemList",
+		"GetGroupSceneItemList",
+		"GetSceneItemTransform",
+		"GetInputList",
+		"GetInputSettings",
+		"SetSceneItemEnabled",
+		"PressInputPropertiesButton",
 	};
 
 	for (const char *type : allowed) {
@@ -81,14 +89,15 @@ OVERLAY_TEST(WhitelistRefusesEverythingElse)
 		"SetCurrentProgramScene",
 		"OverlaySetup",
 		"GetInputVolume",
+		"GetVersion",
 	};
 
 	for (const char *type : refused) {
 		CHECK(!overlay::is_allowed(type));
 	}
 
-	CHECK(!overlay::is_allowed("getversion"));
-	CHECK(!overlay::is_allowed("GetVersion "));
+	CHECK(!overlay::is_allowed("getstats"));
+	CHECK(!overlay::is_allowed("GetStats "));
 	CHECK(!overlay::is_allowed(""));
 }
 
@@ -154,7 +163,7 @@ OVERLAY_TEST(RequestWithoutDataRunsWithEmptyData)
 	Spy spy;
 	spy.answer = ready_answer("{}");
 
-	overlay::handle_frame("{\"id\":\"1\",\"type\":\"GetVersion\"}", spy.runner());
+	overlay::handle_frame("{\"id\":\"1\",\"type\":\"GetStats\"}", spy.runner());
 
 	CHECK(spy.calls == 1);
 	CHECK(spy.data.empty());

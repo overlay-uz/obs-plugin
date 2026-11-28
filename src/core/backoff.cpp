@@ -42,7 +42,6 @@ Redial plan_redial(const RedialInput &input, Backoff &backoff)
 
 	switch (input.close_code) {
 	case CLOSE_TOKEN_GONE:
-		redial.again = false;
 		redial.drop_token = true;
 		break;
 	case CLOSE_REPLACED:

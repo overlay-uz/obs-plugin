@@ -5,6 +5,8 @@
 #include <util/base.h>
 #include <plugin-support.h>
 
+#include "../core/frame.hpp"
+
 namespace overlay {
 
 namespace {
@@ -104,13 +106,19 @@ void Worker::handle(long long frame_session, const std::string &frame)
 {
 	Handled handled = handle_frame(frame, options.handlers);
 	std::string type = printable(handled.type, LOG_TYPE_LIMIT);
+	Clock::time_point now = Clock::now();
 
-	if (handled.refused) {
-		obs_log(LOG_WARNING, "refused request \"%s\": code %d", type.c_str(), handled.code);
+	if (handled.refused && refusals.note(type, handled.code, now)) {
+		const RefusalLine &line = refusals.line();
+
+		obs_log(LOG_WARNING, "refused %d requests since the last line, the last \"%s\": code %d", line.count,
+			line.type.c_str(), line.code);
 	}
 
 	if (handled.reply.empty()) {
-		obs_log(LOG_WARNING, "dropped a frame without an id");
+		if (drops.note(type, BAD_FRAME_CODE, now)) {
+			obs_log(LOG_WARNING, "dropped %d frames without an id since the last line", drops.line().count);
+		}
 
 		return;
 	}

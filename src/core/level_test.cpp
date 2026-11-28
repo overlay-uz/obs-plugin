@@ -137,3 +137,33 @@ OVERLAY_TEST(MeterHoldingItsInputKeepsIt)
 
 	CHECK(overlay::mic_step(tick) == overlay::MicStep::Keep);
 }
+
+OVERLAY_TEST(MeterListensToNothingBeforeTheServerNamesAnInput)
+{
+	overlay::MicAim aim;
+	overlay::MicTarget target;
+	overlay::MicTick tick;
+
+	CHECK(aim.take(target));
+
+	tick.off = target.off;
+	tick.attach_due = true;
+
+	CHECK(overlay::mic_step(tick) == overlay::MicStep::Keep);
+	CHECK(!aim.take(target));
+}
+
+OVERLAY_TEST(MeterTakesEachNewTargetOnce)
+{
+	overlay::MicAim aim;
+	overlay::MicTarget target;
+	overlay::MicTarget wanted;
+
+	wanted.uuid = "mic-1";
+	aim.aim(wanted);
+
+	CHECK(aim.take(target));
+	CHECK(target.uuid == "mic-1");
+	CHECK(!target.off);
+	CHECK(!aim.take(target));
+}

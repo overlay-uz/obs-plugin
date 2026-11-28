@@ -1,13 +1,13 @@
 ; Установщик плагина overlay.uz для OBS 32 и 33 на Windows x64 (Inno Setup 6).
-; Ставит плагин в %ProgramData%\obs-studio\plugins\overlay-uz\: OBS 33 и новее — в новом виде
-; (overlay-uz.dll рядом с data\), OBS 32 или ненайденному OBS — в старом (bin\64bit\ и data\).
+; Ставит плагин в %ProgramData%\obs-studio\plugins\overlay-uz\ в обоих видах с одной data\:
+; overlay-uz.dll в корне (OBS 33 и новее) и bin\64bit\overlay-uz.dll (OBS 32).
 ; Заметки:
-; - Версию OBS берёт из версии файла obs64.exe; сам OBS ищет по реестру: запись его установщика
-;   (HKLM\SOFTWARE\OBS Studio), затем Steam (приложение 1905180, потом SteamPath).
-; - Две копии OBS не грузит: перед установкой уходят DLL другого вида и ручная копия в
-;   <OBS>\obs-plugins\64bit\ с её data; удаление убирает оба вида.
-; - Ничего секретного внутри нет; config.json с токеном устройства лежит в настройках OBS и остаётся.
-; Подробно: книга overlay.uz о плагине «Установщик и выпуск»
+; - Две копии не грузятся: OBS 32 корневую DLL не видит, OBS 33 берёт новый вид и пропускает старый.
+; - Перед установкой уходит ручная копия в <OBS>\obs-plugins\64bit\ с её data (папку OBS ищет по
+;   реестру: запись его установщика, затем Steam); не ушла — установщик её называет и
+;   останавливается: две копии загрузил бы OBS 32. Пока OBS открыт (мьютекс OBSStudioCore), он ждёт.
+; - Ничего секретного внутри нет: модуль, data и лицензии; config.json с токеном устройства лежит в
+;   настройках OBS и при удалении остаётся. Удаление убирает оба вида.
 ; Сборка: iscc /DMyAppVersion=<версия> /DSourceDir=<release\RelWithDebInfo\overlay-uz> /DOutputDir=<папка>
 
 #ifndef MyAppVersion
@@ -42,22 +42,26 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+AppMutex=OBSStudioCore
+LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayName={#MyAppName}
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
-[CustomMessages]
-en.NoObs=OBS Studio was not found, so the plugin is installed in the old format, which OBS 32 and 33 both load.
-ru.NoObs=OBS Studio не найден, поэтому плагин установлен в старом виде: его грузят и OBS 32, и OBS 33.
-
 [Files]
-Source: "{#SourceDir}\bin\64bit\{#MyAppId}.dll"; DestDir: "{app}"; Check: IsNewFormat; Flags: ignoreversion
-Source: "{#SourceDir}\bin\64bit\{#MyAppId}.pdb"; DestDir: "{app}"; Check: IsNewFormat; Flags: ignoreversion skipifsourcedoesntexist
-Source: "{#SourceDir}\bin\64bit\{#MyAppId}.dll"; DestDir: "{app}\bin\64bit"; Check: IsOldFormat; Flags: ignoreversion
-Source: "{#SourceDir}\bin\64bit\{#MyAppId}.pdb"; DestDir: "{app}\bin\64bit"; Check: IsOldFormat; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#SourceDir}\bin\64bit\{#MyAppId}.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\bin\64bit\{#MyAppId}.pdb"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#SourceDir}\bin\64bit\{#MyAppId}.dll"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion
+Source: "{#SourceDir}\bin\64bit\{#MyAppId}.pdb"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#SourceDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[CustomMessages]
+en.CopyStays=An older copy of the plugin in the OBS folder could not be removed:%n%n%1%n%nClose OBS, delete this file by hand or run the installer as an administrator, then try again.
+ru.CopyStays=Не удалось убрать старую копию плагина из папки OBS:%n%n%1%n%nЗакройте OBS, удалите этот файл вручную или запустите установщик от имени администратора и попробуйте снова.
 
 [UninstallDelete]
 Type: files; Name: "{app}\{#MyAppId}.dll"
@@ -69,7 +73,6 @@ Type: dirifempty; Name: "{app}"
 [Code]
 var
   ObsFolder: String;
-  ObsMajor: Integer;
 
 function IsObsDir(Dir: String): Boolean;
 begin
@@ -103,52 +106,39 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
-var
-  VersionHigh, VersionLow: Cardinal;
 begin
   ObsFolder := FindObs();
-  ObsMajor := 0;
-  if (ObsFolder <> '') and GetVersionNumbers(AddBackslash(ObsFolder) + 'bin\64bit\obs64.exe', VersionHigh, VersionLow) then
-    ObsMajor := VersionHigh shr 16;
-
   Result := True;
 end;
 
-function IsNewFormat(): Boolean;
+function RemovedOrGone(Path: String): Boolean;
 begin
-  Result := ObsMajor >= 33;
+  Result := (not FileExists(Path)) or DeleteFile(Path);
 end;
 
-function IsOldFormat(): Boolean;
-begin
-  Result := not IsNewFormat();
-end;
-
-procedure RemoveOtherCopies();
+function RemoveManualCopy(): String;
 var
-  App: String;
+  Dll: String;
+  Pdb: String;
 begin
-  App := ExpandConstant('{app}');
-  DeleteFile(App + '\{#MyAppId}.dll');
-  DeleteFile(App + '\{#MyAppId}.pdb');
-  DelTree(App + '\bin', True, True, True);
+  Result := '';
+  if ObsFolder = '' then
+    exit;
 
-  if ObsFolder <> '' then
+  Dll := AddBackslash(ObsFolder) + 'obs-plugins\64bit\{#MyAppId}.dll';
+  Pdb := AddBackslash(ObsFolder) + 'obs-plugins\64bit\{#MyAppId}.pdb';
+
+  if not RemovedOrGone(Dll) then
   begin
-    DeleteFile(AddBackslash(ObsFolder) + 'obs-plugins\64bit\{#MyAppId}.dll');
-    DeleteFile(AddBackslash(ObsFolder) + 'obs-plugins\64bit\{#MyAppId}.pdb');
-    DelTree(AddBackslash(ObsFolder) + 'data\obs-plugins\{#MyAppId}', True, True, True);
+    Result := FmtMessage(CustomMessage('CopyStays'), [Dll]);
+    exit;
   end;
+
+  RemovedOrGone(Pdb);
+  DelTree(AddBackslash(ObsFolder) + 'data\obs-plugins\{#MyAppId}', True, True, True);
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if CurStep = ssInstall then
-    RemoveOtherCopies();
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  if (CurPageID = wpFinished) and (ObsFolder = '') then
-    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + CustomMessage('NoObs');
+  Result := RemoveManualCopy();
 end;

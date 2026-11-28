@@ -43,7 +43,6 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 	const char *forwarded[] = {
 		"CurrentProgramSceneChanged",
 		"SceneNameChanged",
-		"StudioModeStateChanged",
 		"CurrentSceneCollectionChanging",
 		"CurrentSceneCollectionChanged",
 		"CurrentProfileChanged",
@@ -56,9 +55,7 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 		"InputRemoved",
 		"InputNameChanged",
 		"InputSettingsChanged",
-		"InputMuteStateChanged",
 		"StreamStateChanged",
-		"ExitStarted",
 		"OverlaySceneItemMoved",
 	};
 
@@ -69,10 +66,17 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 
 OVERLAY_TEST(OtherEventsStayInObs)
 {
-	const char *kept[] = {"InputVolumeMeters",   "VendorEvent",
-			      "CustomEvent",         "RecordStateChanged",
-			      "SourceFilterCreated", "MediaInputPlaybackStarted",
-			      "inputcreated",        ""};
+	const char *kept[] = {"StudioModeStateChanged",
+			      "InputMuteStateChanged",
+			      "ExitStarted",
+			      "InputVolumeMeters",
+			      "VendorEvent",
+			      "CustomEvent",
+			      "RecordStateChanged",
+			      "SourceFilterCreated",
+			      "MediaInputPlaybackStarted",
+			      "inputcreated",
+			      ""};
 
 	overlay::EventFilter filter(production());
 

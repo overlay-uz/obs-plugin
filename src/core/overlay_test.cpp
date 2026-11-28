@@ -22,6 +22,8 @@ struct Spy {
 	bool notice_null = false;
 	overlay::Update notice;
 	std::string shot;
+	overlay::setup::Ask setup;
+	int setup_calls = 0;
 	long long view_rev = -1;
 
 	overlay::OwnHandlers handlers()
@@ -57,6 +59,18 @@ struct Spy {
 			return answer;
 		};
 
+		given.setup_scene = [this](const overlay::setup::Ask &ask) {
+			setup = ask;
+			setup_calls++;
+
+			overlay::Answer answer;
+
+			answer.ready = true;
+			answer.code = overlay::SUCCESS_CODE;
+
+			return answer;
+		};
+
 		return given;
 	}
 };
@@ -78,7 +92,7 @@ overlay::Answer run(const char *type, const json &data, Spy &spy)
 
 } // namespace
 
-OVERLAY_TEST(OwnRequestsAreTheSevenOfTheWire)
+OVERLAY_TEST(OwnRequestsAreTheEightOfTheWire)
 {
 	CHECK(overlay::is_own("OverlayDockView"));
 	CHECK(overlay::is_own("OverlayDock"));
@@ -86,8 +100,9 @@ OVERLAY_TEST(OwnRequestsAreTheSevenOfTheWire)
 	CHECK(overlay::is_own("OverlayNotice"));
 	CHECK(overlay::is_own("OverlayCameraShot"));
 	CHECK(!overlay::is_own("OverlaySetup"));
+	CHECK(overlay::is_own("OverlaySetupScene"));
 	CHECK(!overlay::is_own("GetVersion"));
-	CHECK(overlay::own_requests().size() == 7);
+	CHECK(overlay::own_requests().size() == 8);
 }
 
 OVERLAY_TEST(DockViewGoesToTheNativeDock)
@@ -332,7 +347,6 @@ OVERLAY_TEST(PairCodeFrameIsRead)
 
 	CHECK(frame.kind == overlay::PairKind::Code);
 	CHECK(frame.code == "ABC-123");
-	CHECK(frame.expires_in_ms == 600000);
 }
 
 OVERLAY_TEST(PairedFrameIsRead)
@@ -399,6 +413,14 @@ OVERLAY_TEST(EndWithoutACodeIsAFailureToConnect)
 	CHECK(overlay::pair_end(false, overlay::NO_CLOSE_CODE) == overlay::PairEnd::Failed);
 }
 
+OVERLAY_TEST(ABusyDeskIsSaidApartFromAFailureToConnect)
+{
+	CHECK(overlay::pair_refused(503) == overlay::PairEnd::Busy);
+	CHECK(overlay::pair_refused(429) == overlay::PairEnd::Busy);
+	CHECK(overlay::pair_refused(500) == overlay::PairEnd::Failed);
+	CHECK(overlay::pair_refused(404) == overlay::PairEnd::Failed);
+}
+
 OVERLAY_TEST(ShownCodeGetsItsDash)
 {
 	CHECK(overlay::shown_code("ABC123") == "ABC-123");
@@ -429,4 +451,31 @@ OVERLAY_TEST(DeepOwnRequestIsRefused)
 
 	CHECK(overlay::handle_own(request, production(), spy.handlers()).code == overlay::LIMIT_CODE);
 	CHECK(spy.mic_calls == 0);
+}
+
+OVERLAY_TEST(SetupSceneReachesItsHandlerWithOurPages)
+{
+	Spy spy;
+	json data = {
+		{"sceneName", "Game"},
+		{"backgroundUrl", "https://app.overlay.uz/widgets/background/?key=k"},
+		{"overlayUrl", "https://app.overlay.uz/scene/?key=k"},
+	};
+
+	CHECK(run("OverlaySetupScene", data, spy).code == overlay::SUCCESS_CODE);
+	CHECK(spy.setup_calls == 1);
+	CHECK(spy.setup.scene == "Game");
+}
+
+OVERLAY_TEST(SetupSceneWithAForeignPageNeverReachesItsHandler)
+{
+	Spy spy;
+	json data = {
+		{"sceneName", "Game"},
+		{"backgroundUrl", "https://evil.example/widgets/background/"},
+		{"overlayUrl", "https://app.overlay.uz/scene/"},
+	};
+
+	CHECK(run("OverlaySetupScene", data, spy).code == overlay::LIMIT_CODE);
+	CHECK(spy.setup_calls == 0);
 }

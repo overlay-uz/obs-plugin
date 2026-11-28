@@ -40,8 +40,6 @@ struct DockInput {
  * Заметки:
  * - Без Q_OBJECT: сигналы Qt идут в лямбды, как в `dock.cpp`.
  * - Текст — только `Qt::PlainText`, подпись кнопки — через `button_text`: вид не несёт разметки.
- *
- * Подробно: книга overlay.uz о плагине «Родной док»
  */
 class ElementWidget : public QWidget {
 public:

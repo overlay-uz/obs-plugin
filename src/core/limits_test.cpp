@@ -10,9 +10,21 @@ namespace {
 
 using nlohmann::json;
 
-/* FakeObs — подделка OBS: один вход и одна разрешённая сцена. */
+/* looked_up — что ищет `src/obs/facts.cpp`: uuid, а имя — только без uuid. */
+std::string looked_up(const overlay::SceneRef &ref)
+{
+	return ref.uuid.empty() ? ref.name : ref.uuid;
+}
+
+/*
+ * FakeObs — подделка OBS: один вход и одна разрешённая сцена, найденные так же, как их ищет плагин.
+ *
+ * Заметки:
+ * - Пустой `input_key` — вход отвечает на любое имя: так проще тестам, которым неважно, как он назван.
+ */
 struct FakeObs {
 	overlay::InputFacts input;
+	std::string input_key;
 	std::string program_scene = "Game";
 	std::string asked_input;
 
@@ -21,12 +33,12 @@ struct FakeObs {
 		overlay::ObsFacts given;
 
 		given.input = [this](const overlay::SceneRef &ref) {
-			asked_input = ref.name;
+			asked_input = looked_up(ref);
 
-			return input;
+			return input_key.empty() || asked_input == input_key ? input : overlay::InputFacts();
 		};
 		given.within_program = [this](const overlay::SceneRef &ref) {
-			return ref.name == program_scene || ref.uuid == program_scene;
+			return looked_up(ref) == program_scene;
 		};
 
 		return given;
@@ -100,6 +112,24 @@ OVERLAY_TEST(ToggleWithoutAnySceneIsRefused)
 	CHECK(!limits.before(request_of("SetSceneItemEnabled", data), overlay::Clock::now()).empty());
 }
 
+OVERLAY_TEST(ToggleNamingTheSceneTwiceIsRefused)
+{
+	FakeObs obs;
+	overlay::Limits limits(obs.facts(), production());
+	json data = {{"sceneName", "Offline"}, {"sceneUuid", "Game"}, {"sceneItemId", 1}, {"sceneItemEnabled", false}};
+
+	CHECK(!limits.before(request_of("SetSceneItemEnabled", data), overlay::Clock::now()).empty());
+}
+
+OVERLAY_TEST(ToggleWithANullNameGoesByItsUuid)
+{
+	FakeObs obs;
+	overlay::Limits limits(obs.facts(), production());
+	json data = {{"sceneName", nullptr}, {"sceneUuid", "Game"}, {"sceneItemId", 1}, {"sceneItemEnabled", false}};
+
+	CHECK(limits.before(request_of("SetSceneItemEnabled", data), overlay::Clock::now()).empty());
+}
+
 OVERLAY_TEST(ToggleThirtyOneInAMinuteIsRefusedAndTheWindowFrees)
 {
 	FakeObs obs;
@@ -171,6 +201,31 @@ OVERLAY_TEST(RefreshOfOurBrowserSourceIsAllowed)
 
 	CHECK(limits.before(request_of("PressInputPropertiesButton", data), overlay::Clock::now()).empty());
 	CHECK(obs.asked_input == "Фон");
+}
+
+OVERLAY_TEST(RefreshNamingTheInputTwiceIsRefused)
+{
+	FakeObs obs;
+	obs.input = browser_at("https://app.overlay.uz/?key=k");
+	obs.input_key = "our-uuid";
+
+	overlay::Limits limits(obs.facts(), production());
+	json data = {{"inputName", "Alerts"}, {"inputUuid", "our-uuid"}, {"propertyName", "refreshnocache"}};
+
+	CHECK(!limits.before(request_of("PressInputPropertiesButton", data), overlay::Clock::now()).empty());
+}
+
+OVERLAY_TEST(EveryRequestNamingItsSourceTwiceIsRefused)
+{
+	FakeObs obs;
+	overlay::Limits limits(obs.facts(), production());
+	json scene_items = {{"sceneName", "Game"}, {"sceneUuid", "Game"}};
+	json settings = {{"inputName", "Фон"}, {"inputUuid", "u-1"}};
+	json shot = {{"sourceName", "Камера"}, {"sourceUuid", "cam"}};
+
+	CHECK(!limits.before(request_of("GetSceneItemList", scene_items), overlay::Clock::now()).empty());
+	CHECK(!limits.before(request_of("GetInputSettings", settings), overlay::Clock::now()).empty());
+	CHECK(!limits.before(request_of("OverlayCameraShot", shot), overlay::Clock::now()).empty());
 }
 
 OVERLAY_TEST(RefreshOfAnotherButtonIsRefused)
@@ -278,4 +333,19 @@ OVERLAY_TEST(OtherAnswersPassUncut)
 	overlay::Limits limits(obs.facts(), production());
 
 	CHECK(limits.after("GetStats", "{\"cpuUsage\":1}").data == "{\"cpuUsage\":1}");
+}
+
+OVERLAY_TEST(SetupSceneSeventhInAMinuteIsRefused)
+{
+	FakeObs obs;
+	overlay::Limits limits(obs.facts(), production());
+	overlay::Request request = request_of("OverlaySetupScene", {{"sceneName", "Game"}});
+	overlay::Clock::time_point start = overlay::Clock::now();
+
+	for (int i = 0; i < 6; i++) {
+		CHECK(limits.before(request, start).empty());
+	}
+
+	CHECK(limits.before(request, start + std::chrono::seconds(59)) == "more than 6 OverlaySetupScene a minute");
+	CHECK(limits.before(request, start + std::chrono::seconds(60)).empty());
 }

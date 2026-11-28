@@ -9,12 +9,19 @@ namespace {
 /* Запросы, которые плагин пропускает в obs-websocket.
 
    Заметки:
-   - GetCurrentProgramScene здесь нет: без сцены в эфире obs-websocket 5.7.6 роняет на нём OBS
-     (решение 2026-11-22 «Плагин 0.4.3 не пропускает GetCurrentProgramScene»). */
+   - GetCurrentProgramScene здесь нет: без сцены в эфире obs-websocket 5.7.6 роняет на нём OBS. */
 const char *const ALLOWED[] = {
-	"GetVersion",   "GetStats",         "GetVideoSettings",      "GetStreamStatus",
-	"GetSceneList", "GetSceneItemList", "GetGroupSceneItemList", "GetSceneItemTransform",
-	"GetInputList", "GetInputSettings", "SetSceneItemEnabled",   "PressInputPropertiesButton",
+	"GetStats",
+	"GetVideoSettings",
+	"GetStreamStatus",
+	"GetSceneList",
+	"GetSceneItemList",
+	"GetGroupSceneItemList",
+	"GetSceneItemTransform",
+	"GetInputList",
+	"GetInputSettings",
+	"SetSceneItemEnabled",
+	"PressInputPropertiesButton",
 };
 
 } // namespace

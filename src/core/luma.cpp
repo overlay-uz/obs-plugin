@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "frame.hpp"
 #include "url.hpp"
 
 namespace overlay {
@@ -81,6 +82,36 @@ std::string luma_answer(const std::string &digest)
 	};
 
 	return data.dump();
+}
+
+bool is_camera_kind(const std::string &kind)
+{
+	for (const char *camera :
+	     {"dshow_input", "v4l2_input", "av_capture_input", "macos-avcapture", "decklink-input", "ndi_source"}) {
+		if (kind == camera) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+ShotVerdict shot_verdict(const ShotSource &source)
+{
+	ShotVerdict verdict;
+
+	if (!source.found) {
+		verdict.code = 600;
+		verdict.comment = "no source with this uuid";
+	} else if (!is_camera_kind(source.kind)) {
+		verdict.code = LIMIT_CODE;
+		verdict.comment = "only a video capture device can be shot";
+	} else if (!source.showing || !source.has_picture) {
+		verdict.code = 702;
+		verdict.comment = "the camera is not showing a picture";
+	}
+
+	return verdict;
 }
 
 } // namespace overlay

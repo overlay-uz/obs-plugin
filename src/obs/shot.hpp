@@ -15,6 +15,7 @@ namespace overlay {
  * - Заменяет `GetSourceScreenshot`: сервер не получит кадр ни одного источника, а поток в сеть —
  *   около 0,8 КБ/с вместо 48.
  * - Рисует через графику OBS (`obs_enter_graphics`), поэтому живёт только в потоке запросов.
+ * - Снимает только показанное устройство захвата видео (`shot_verdict`) и скрытое не будит.
  */
 Answer camera_shot(const std::string &source_uuid);
 

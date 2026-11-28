@@ -16,9 +16,8 @@
 
 namespace overlay {
 
-/* MeterOptions — какой вход слушать и куда раз в секунду отдавать счёт серверу. */
+/* MeterOptions — куда раз в секунду отдавать счёт серверу. */
 struct MeterOptions {
-	MicTarget mic;
 	std::function<void(const std::string &frame)> report;
 };
 
@@ -31,12 +30,10 @@ struct MeterOptions {
  * - Звуковой поток OBS только кладёт пик (`PeakHold`); вызов obs-websocket идёт из своего потока.
  * - Странице — `overlay-mic` каждые 40 мс, серверу — `PluginMeter` раз в секунду с пиком секунды.
  *   Цель `off` отпускает вход: событий странице нет, `PluginMeter` идёт с `listening: false`.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 class Meter {
 public:
-	/* start — начать слушать. */
+	/* start — поток измерителя; вход он ищет, только когда сервер назовёт цель. */
 	void start(MeterOptions options);
 
 	/* stop — остановить поток и отпустить вход. */
@@ -61,12 +58,12 @@ private:
 			      const float peak[MAX_AUDIO_CHANNELS], const float input_peak[MAX_AUDIO_CHANNELS]);
 
 	MeterOptions options;
+	MicAim aim;
+	MicTarget mic;
 	std::thread thread;
 	std::mutex mutex;
 	std::condition_variable wake;
 	std::atomic<bool> running{false};
-	bool retarget_waiting = false;
-	MicTarget next_target;
 	obs_volmeter_t *volmeter = nullptr;
 	obs_weak_source_t *source = nullptr;
 	PeakHold hold;

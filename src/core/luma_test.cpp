@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "frame.hpp"
 #include "testing.hpp"
 #include "url.hpp"
 
@@ -143,4 +144,75 @@ OVERLAY_TEST(AnswerCarriesTheSizeAndBase64)
 	CHECK(answer["height"] == 9);
 	CHECK(overlay::base64_decode(answer["luma"].get<std::string>(), ok) == digest);
 	CHECK(ok);
+}
+
+namespace {
+
+overlay::ShotSource showing_camera()
+{
+	overlay::ShotSource source;
+
+	source.found = true;
+	source.kind = "dshow_input";
+	source.showing = true;
+	source.has_picture = true;
+
+	return source;
+}
+
+} // namespace
+
+OVERLAY_TEST(AShowingCameraIsShot)
+{
+	CHECK(overlay::shot_verdict(showing_camera()).code == 0);
+}
+
+OVERLAY_TEST(EveryCameraKindIsShot)
+{
+	for (const char *kind :
+	     {"dshow_input", "v4l2_input", "av_capture_input", "macos-avcapture", "decklink-input", "ndi_source"}) {
+		overlay::ShotSource source = showing_camera();
+
+		source.kind = kind;
+
+		CHECK(overlay::shot_verdict(source).code == 0);
+	}
+}
+
+OVERLAY_TEST(AHiddenNdiOrDecklinkCameraIsNotWoken)
+{
+	for (const char *kind : {"decklink-input", "ndi_source"}) {
+		overlay::ShotSource source = showing_camera();
+
+		source.kind = kind;
+		source.showing = false;
+
+		CHECK(overlay::shot_verdict(source).code == 702);
+	}
+}
+
+OVERLAY_TEST(ASourceThatIsNoCameraIsRefused)
+{
+	for (const char *kind :
+	     {"browser_source", "window_capture", "monitor_capture", "game_capture", "scene", "group", ""}) {
+		overlay::ShotSource source = showing_camera();
+
+		source.kind = kind;
+
+		CHECK(overlay::shot_verdict(source).code == overlay::LIMIT_CODE);
+	}
+}
+
+OVERLAY_TEST(AHiddenCameraIsNotWokenForAShot)
+{
+	overlay::ShotSource hidden = showing_camera();
+	overlay::ShotSource blank = showing_camera();
+	overlay::ShotSource missing;
+
+	hidden.showing = false;
+	blank.has_picture = false;
+
+	CHECK(overlay::shot_verdict(hidden).code == 702);
+	CHECK(overlay::shot_verdict(blank).code == 702);
+	CHECK(overlay::shot_verdict(missing).code == 600);
 }

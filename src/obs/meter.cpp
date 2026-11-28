@@ -34,10 +34,7 @@ void Meter::start(MeterOptions given)
 
 void Meter::retarget(const MicTarget &target)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	next_target = target;
-	retarget_waiting = true;
+	aim.aim(target);
 }
 
 float Meter::level() const
@@ -104,7 +101,7 @@ void Meter::run()
 
 			MicTick state;
 
-			state.off = options.mic.off;
+			state.off = mic.off;
 			state.attached = source != nullptr;
 			state.attach_due = now >= next_attach;
 
@@ -137,7 +134,7 @@ void Meter::run()
 
 void Meter::attach()
 {
-	const MicTarget &target = options.mic;
+	const MicTarget &target = mic;
 	obs_source_t *found = target.uuid.empty() ? obs_get_output_source(static_cast<uint32_t>(target.channel))
 						  : obs_get_source_by_uuid(target.uuid.c_str());
 
@@ -182,14 +179,9 @@ void Meter::detach()
 /* take_retarget — новый вход из `retarget`: старый отпускается, новый ищется на этом же такте; `off` — никакой. */
 void Meter::take_retarget()
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	if (!retarget_waiting) {
+	if (!aim.take(mic)) {
 		return;
 	}
-
-	retarget_waiting = false;
-	options.mic = next_target;
 
 	if (source != nullptr) {
 		detach();

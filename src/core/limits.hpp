@@ -51,8 +51,6 @@ std::string browser_settings_cut(const std::string &settings, const AppOrigin &o
  *   источник программной сцены, но не прочесть чужой виджет.
  * - `SetSceneItemEnabled` и `OverlayCameraShot` считаются за всю жизнь OBS, а не за сокет: новый
  *   звонок счёт не сбрасывает. Снимок рисует источник в графике OBS, поэтому их не больше 8 в секунду.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 class Limits {
 public:
@@ -72,6 +70,7 @@ private:
 	AppOrigin origin;
 	std::deque<Clock::time_point> toggles;
 	std::deque<Clock::time_point> shots;
+	std::deque<Clock::time_point> setups;
 };
 
 } // namespace overlay

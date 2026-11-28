@@ -2,13 +2,12 @@
 # Та же сборка под Linux, что в задаче `linux` CI, в контейнере debian:13 (Qt 6.8, GCC 14): так
 # разработчик проверяет Qt-код тем же Qt, что у релиза. Исходники плагина монтируются только на
 # чтение, сборка идёт в копии внутри контейнера; собранная libobs лежит в DEPS_CACHE и живёт между
-# запусками (первый запуск строит её около двух минут). Подробно: книга overlay.uz о плагине
-# «Сборка под Linux».
+# запусками (первый запуск строит её около двух минут).
 set -euo pipefail
 
 plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cache="${DEPS_CACHE:-${HOME}/.cache/overlay-uz/plugin-linux-deps}"
-name="plugin-linux-$(basename "$(cd "${plugin}/../.." && pwd)")"
+name="plugin-linux-$(basename "$(git -C "${plugin}" rev-parse --show-toplevel 2>/dev/null || echo "${plugin}")")"
 
 mkdir -p "${cache}"
 

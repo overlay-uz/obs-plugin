@@ -1,8 +1,10 @@
 name: Build
 
 # The overlay.uz OBS plugin: core tests, format and a Linux build on every pull request and push to
-# main; on a tag v* the Windows x64 build, its zip, the Inno Setup installer and a draft release
-# with the notes of RELEASE.md. The owner publishes the draft by hand. Nothing is signed yet.
+# main; on a tag v* the Windows x64 build, its zip, the Inno Setup installer under a name without the
+# version (so releases/latest/download/overlay-uz-windows-x64-installer.exe always leads to the
+# newest), SHA256SUMS.txt and a draft release with the notes of RELEASE.md. The owner publishes the
+# draft by hand (RELEASING.md). Nothing is signed yet.
 on:
   workflow_dispatch:
   pull_request:
@@ -112,23 +114,40 @@ jobs:
           NAME: ${{ steps.spec.outputs.name }}
           VERSION: ${{ steps.spec.outputs.version }}
         run: |
-          $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          if ( -not ( Test-Path $Iscc ) ) {
-            choco install innosetup --no-progress -y
+          # One Inno Setup for every release, whatever the runner image brings
+          choco install innosetup --version=6.7.1 --allow-downgrade --no-progress -y
+          if ( $LASTEXITCODE -ne 0 ) {
+            throw "choco failed with $LASTEXITCODE"
           }
+          $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           $Source = Resolve-Path "release/RelWithDebInfo/$env:NAME"
           $Output = Resolve-Path 'release'
           & $Iscc "/DMyAppVersion=$env:VERSION" "/DSourceDir=$Source" "/DOutputDir=$Output" installer/overlay-uz.iss
           if ( $LASTEXITCODE -ne 0 ) {
             throw "ISCC failed with $LASTEXITCODE"
           }
-      - name: Upload the plugin zip and installer
+      # The streamer's download link is releases/latest/download/<name>-windows-x64-installer.exe:
+      # the installer drops the version from its name; the window of the installer shows it.
+      - name: Name the installer and write the checksums
+        env:
+          NAME: ${{ steps.spec.outputs.name }}
+          VERSION: ${{ steps.spec.outputs.version }}
+        run: |
+          Move-Item -Path "release/$env:NAME-$env:VERSION-windows-x64-installer.exe" -Destination "release/$env:NAME-windows-x64-installer.exe"
+          $Files = @( "$env:NAME-$env:VERSION-windows-x64.zip", "$env:NAME-windows-x64-installer.exe" )
+          $Lines = foreach ( $File in $Files ) {
+            $Hash = ( Get-FileHash -Algorithm SHA256 -Path "release/$File" ).Hash.ToLowerInvariant()
+            "$Hash  $File"
+          }
+          [IO.File]::WriteAllText( ( Join-Path $PWD 'release/SHA256SUMS.txt' ), ( $Lines -join "`n" ) + "`n" )
+      - name: Upload the plugin zip, installer and checksums
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64-${{ github.sha }}
           path: |
             release/${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64.zip
-            release/${{ steps.spec.outputs.name }}-${{ steps.spec.outputs.version }}-windows-x64-installer.exe
+            release/${{ steps.spec.outputs.name }}-windows-x64-installer.exe
+            release/SHA256SUMS.txt
           retention-days: 14
           if-no-files-found: error
       - name: Create a draft release
@@ -144,7 +163,26 @@ jobs:
             if ( $Line -match '^## ' ) { $Take = ( $Line -eq "## $env:VERSION" ); continue }
             if ( $Take ) { $Line }
           }
-          $Section -join "`n" | Set-Content -Path release/notes.md
-          gh release create $env:TAG --draft --verify-tag --title "overlay.uz plugin $env:VERSION" --notes-file release/notes.md `
+          if ( -not ( $Section -join '' ).Trim() ) {
+            throw "RELEASE.md section ## $env:VERSION is empty"
+          }
+          $Footer = @(
+            '',
+            '---',
+            '',
+            'Установщик пока без цифровой подписи: если Windows SmartScreen предупредит, нажмите **Подробнее → Выполнить в любом случае**. Контрольные суммы SHA-256 — в `SHA256SUMS.txt`, исходники этого выпуска — тег `' + $env:TAG + '` этого репозитория.',
+            '',
+            'The installer is not signed yet: if Windows SmartScreen warns you, choose **More info → Run anyway**. The SHA-256 checksums are in `SHA256SUMS.txt`; the source of this release is the tag `' + $env:TAG + '` of this repository.'
+          )
+          [IO.File]::WriteAllText( ( Join-Path $PWD 'release/notes.md' ), ( ( @( $Section ) + $Footer ) -join "`n" ) + "`n" )
+          $Notices = @( Get-ChildItem -File -Path . | Where-Object { $_.Name -match '^THIRD[-_]PARTY' } )
+          if ( $Notices.Count -eq 0 ) {
+            throw 'No third-party notices file at the repository root'
+          }
+          Copy-Item -Path LICENSE -Destination release/LICENSE.txt
+          $Legal = @( 'release/LICENSE.txt' ) + @( $Notices | ForEach-Object { Copy-Item -Path $_.FullName -Destination "release/$($_.Name)"; "release/$($_.Name)" } )
+          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title "overlay.uz plugin $env:VERSION" --notes-file release/notes.md `
+            "release/$env:NAME-windows-x64-installer.exe" `
             "release/$env:NAME-$env:VERSION-windows-x64.zip" `
-            "release/$env:NAME-$env:VERSION-windows-x64-installer.exe"
+            release/SHA256SUMS.txt `
+            @Legal

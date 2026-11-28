@@ -31,8 +31,6 @@ struct FoldMemory {
  * Заметки:
  * - Новый вид меняет только то, что назвал план (`dock_diff`): виджет без перемен не трогается.
  * - Пока стоит тревога о связи, содержимое заперто целиком, а строка пишет время данных.
- *
- * Подробно: книга overlay.uz о плагине «Родной док»
  */
 class ViewPanel : public QWidget {
 public:
@@ -55,9 +53,6 @@ public:
 
 	/* number — поле `number` по id; нет его — `nullptr`. */
 	NumberBox *number(const std::string &id) const;
-
-	/* has_content — секции нарисованы. */
-	bool has_content() const { return !sections.empty(); }
 
 private:
 	void clear();

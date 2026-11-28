@@ -35,6 +35,34 @@ int bar_of(float level)
 	return static_cast<int>(std::lround(level * static_cast<float>(BAR_TOP)));
 }
 
+MicAim::MicAim()
+{
+	next.off = true;
+	waiting = true;
+}
+
+void MicAim::aim(const MicTarget &target)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	next = target;
+	waiting = true;
+}
+
+bool MicAim::take(MicTarget &target)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	if (!waiting) {
+		return false;
+	}
+
+	waiting = false;
+	target = next;
+
+	return true;
+}
+
 MicStep mic_step(const MicTick &tick)
 {
 	if (tick.off) {

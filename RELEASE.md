@@ -1,19 +1,49 @@
-# Выпуски плагина
+# Releases
 
-Заметки к выпускам плагина overlay.uz для OBS, раздел на версию. Выпуск идёт в открытом репозитории
-`overlay-uz/obs-plugin`: его тег `v<версия>` берёт свой раздел `## <версия>` в заметки черновика выпуска на
-GitHub; версия тега равна `version` в `buildspec.json`. Файл уходит туда как есть, поэтому пишется для всех.
+Release notes of the overlay.uz plugin for OBS Studio, one section per version. A tag `v<version>` of this
+repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
+`buildspec.json`.
 
-## 0.4.3
+## 0.5.1
 
-- Сдвиг камеры плагин слышит сам, по сигналу libobs сцены в эфире, и сообщает серверу событием
-  `OverlaySceneItemMoved` (не чаще 4 раз в секунду на элемент, конец перетаскивания не теряется). Сервер
-  перечитывает место камеры через 150 мс после сдвига и больше не опрашивает его каждые 2 секунды; плагины
-  0.4.1–0.4.2 остаются на опросе.
-- Белый список версии 4: из него ушёл `GetInputVolume`.
-- Первый выпуск с установщиком для Windows. Он ставит плагин в `%ProgramData%\obs-studio\plugins\overlay-uz\`:
-  для OBS 33 — в новом виде, для OBS 32 — в старом, а если OBS не найден — в старом, который грузят оба. Копию,
-  поставленную раньше руками в папку OBS, он убирает, чтобы OBS не загрузил плагин дважды. Удаляется через
-  «Приложения» Windows.
-- Удаление оставляет `config.json` с токеном устройства: привязка к аккаунту остаётся, отвязать устройство можно
-  в панели.
+The first public release of the plugin for OBS Studio 32 and 33 on Windows x64.
+
+- **Link OBS in one click.** Press «Link» in the plugin's dock, confirm in your browser, and the dock appears in
+  OBS. The plugin only talks to overlay.uz and never sees your stream key.
+- **Native docks.** Live, donations, scene and health docks drawn in OBS's own theme and language (Russian or
+  English); totals, FIREWALL and sound docks are there to turn on.
+- **Set up the scene.** «Put into OBS» in the dashboard places the overlay.uz background and overlay sources into
+  the scene you pick, full canvas. Sources of the same name that are not ours are never touched.
+- **Installer.** Installs into `%ProgramData%\obs-studio\plugins\overlay-uz\` in both of OBS's folder layouts, so
+  updating OBS from 32 to 33 needs no reinstall. It waits while OBS is open, removes a copy installed by hand into
+  the OBS folder and stops with its path if it cannot. Uninstall it from Windows «Apps». Uninstalling keeps the
+  device link: unlink the device in the dashboard.
+- **Safer by design.** The plugin runs only the OBS requests on its whitelist (edition 6), within their limits. A
+  request that names a source both by name and by uuid is refused. The camera's signal check reads 144 brightness
+  numbers of a camera (a video capture device, a Blackmagic card or an NDI stream) that OBS already shows, never a picture of another source.
+- **Calmer when things go wrong.** The microphone meter stays off until the server names an input. A busy pairing
+  desk says «try again in a minute» instead of «check your internet». Refused requests are counted in the OBS log
+  once a minute instead of line by line. A second copy of the plugin refuses to load.
+- **Licences.** GPL-2.0 or later; `LICENSE` and `THIRD-PARTY-NOTICES.txt` come with the zip and the installer.
+
+### Русский
+
+Первый открытый выпуск плагина для OBS Studio 32 и 33 под Windows x64.
+
+- **Привязка в один клик.** Нажмите «Привязать» в доке плагина, подтвердите в браузере — и док появится в OBS.
+  Плагин говорит только с overlay.uz и никогда не видит ключ трансляции.
+- **Родные доки.** Доки эфира, донатов, сцены и здоровья — в теме и на языке OBS (русский или английский); доки
+  итогов, FIREWALL и звука можно включить.
+- **Сцена сама.** Кнопка «Поставить в OBS» в панели ставит фон и оверлей overlay.uz в выбранную сцену, во весь
+  холст. Чужие источники с тем же именем плагин не трогает.
+- **Установщик.** Ставит плагин в `%ProgramData%\obs-studio\plugins\overlay-uz\` в обоих видах папок OBS, так что
+  обновление OBS с 32 на 33 не требует переустановки. Ждёт, пока OBS открыт, убирает копию, поставленную раньше
+  руками в папку OBS, а если не может — называет её путь и останавливается. Удаляется через «Приложения» Windows;
+  привязка устройства при этом остаётся, отвязать его можно в панели.
+- **Безопасность.** Плагин выполняет только запросы OBS из своего белого списка (редакция 6) и в их пределах.
+  Запрос, где источник назван и именем, и uuid, получает отказ. Проверка сигнала камеры читает 144 числа яркости
+  камеры (устройства захвата видео, карты Blackmagic или потока NDI), которую OBS уже показывает, и никогда — картинку другого источника.
+- **Спокойнее при сбоях.** Измеритель микрофона молчит, пока сервер не назовёт вход. Занятый стол привязки говорит
+  «попробуйте через минуту», а не «проверьте интернет». Отказы запросам в журнале OBS считаются раз в минуту, а не
+  строкой на каждый. Вторая копия плагина не загружается.
+- **Лицензии.** GPL-2.0 или новее; `LICENSE` и `THIRD-PARTY-NOTICES.txt` лежат в zip и в установщике.

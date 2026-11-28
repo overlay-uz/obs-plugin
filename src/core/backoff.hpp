@@ -25,7 +25,7 @@ using Random = std::function<Milliseconds(Milliseconds limit)>;
 
 /*
  * Backoff — задержка переподключения к серверу: 1 с, затем вдвое, не больше 30 с, как у
- * исходящих сокетов v2 (`kernel/backoff.go`).
+ * исходящих сокетов сервера.
  *
  * Заметки:
  * - К 1 с задержка возвращается, только когда связь продержалась 10 с: сервер, который
@@ -52,7 +52,6 @@ private:
 
 /* Redial — что делать после конца связи. */
 struct Redial {
-	bool again = true;
 	bool drop_token = false;
 	Milliseconds wait = Milliseconds(0);
 };
@@ -71,8 +70,6 @@ struct RedialInput {
  * - Только 4002 забирает токен и прекращает звонки; всё остальное, 503 при апгрейде и флаг тоже,
  *   токен оставляет.
  * - Разброс полный (0..задержка): тысячи плагинов после деплоя не приходят в одну секунду.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 Redial plan_redial(const RedialInput &input, Backoff &backoff);
 

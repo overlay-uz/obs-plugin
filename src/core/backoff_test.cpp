@@ -91,7 +91,6 @@ OVERLAY_TEST(RevokedDeviceDropsItsTokenAndNeverRedials)
 	overlay::Redial redial = plan_for(overlay::CLOSE_TOKEN_GONE, backoff);
 
 	CHECK(redial.drop_token);
-	CHECK(!redial.again);
 }
 
 OVERLAY_TEST(EveryOtherEndKeepsTheToken)
@@ -115,7 +114,6 @@ OVERLAY_TEST(EveryOtherEndKeepsTheToken)
 		overlay::Redial redial = plan_for(code, backoff);
 
 		CHECK(!redial.drop_token);
-		CHECK(redial.again);
 	}
 }
 

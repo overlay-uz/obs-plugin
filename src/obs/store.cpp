@@ -55,10 +55,6 @@ void Store::load()
 	}
 
 	current = read.config;
-
-	if (has_stale_fields(text)) {
-		write();
-	}
 }
 
 Config Store::config()

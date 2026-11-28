@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Системные пакеты сборки плагина под Linux на Debian 13 (Qt 6.8, GCC 14): их ставят и задача
-# `linux` в .github/workflows/plugin.yml, и разработчик в контейнере debian:13 (см.
-# книга overlay.uz о плагине «Сборка под Linux»). Запускается от root, без sudo.
+# `linux` CI, и разработчик в контейнере debian:13 (docker-linux-build.sh). Запускается от root,
+# без sudo.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive

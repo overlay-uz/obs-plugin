@@ -10,13 +10,20 @@
 #include <plugin-support.h>
 #include <util/platform.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+#include "../core/cue_monitor.hpp"
 #include "../core/cue_wav.hpp"
 
 namespace overlay {
 
 namespace {
 
-const int RATE = 48000; // частота файлов `pnpm dock-cues`
+const int RATE = 48000; // частота файлов `data/sounds/`
 const size_t FILE_LIMIT = 1024 * 1024;
 const Milliseconds IDLE_TICK = Milliseconds(10);
 const char *const NAMES[] = {"dock-hub", "dock-health"};
@@ -44,6 +51,40 @@ std::optional<std::string> read_file(const char *path)
 	return bytes;
 }
 
+/* libobs_symbol — функция libobs по имени во время работы; нет такой — nullptr. */
+void *libobs_symbol(const char *name)
+{
+#ifdef _WIN32
+	HMODULE libobs = GetModuleHandleW(L"obs.dll");
+
+	return libobs == nullptr ? nullptr : reinterpret_cast<void *>(GetProcAddress(libobs, name));
+#else
+	return dlsym(RTLD_DEFAULT, name);
+#endif
+}
+
+/*
+ * turn_monitor_on — монитор у источника сигналов: новый вызов OBS 33, если он есть, иначе старый.
+ *
+ * Заметки:
+ * - Стрим и запись сигнал не слышат при любом вызове: у источника нет дорожек микшера, и его нет
+ *   ни в одной сцене.
+ */
+void turn_monitor_on(obs_source_t *source)
+{
+	using SetEnabled = void (*)(obs_source_t *, bool);
+
+	void *enabled = libobs_symbol("obs_source_set_monitoring_enabled");
+
+	if (cue::pick_monitor(enabled) == cue::MonitorCall::Enabled) {
+		reinterpret_cast<SetEnabled>(enabled)(source, true);
+
+		return;
+	}
+
+	obs_source_set_monitoring_type(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+}
+
 } // namespace
 
 void Cues::start()
@@ -61,7 +102,7 @@ void Cues::start()
 	}
 
 	obs_source_set_audio_mixers(source, 0);
-	obs_source_set_monitoring_type(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+	turn_monitor_on(source);
 	obs_source_inc_active(source);
 
 	running = true;

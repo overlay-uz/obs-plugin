@@ -11,6 +11,7 @@
 #include "../core/overlay.hpp"
 #include "facts.hpp"
 #include "secret.hpp"
+#include "setup_scene.hpp"
 #include "shot.hpp"
 #include "websocket.hpp"
 
@@ -30,6 +31,8 @@ const char *pair_end_key(PairEnd end)
 		return "Pair.Dropped";
 	case PairEnd::Stopping:
 		return "Pair.Stopping";
+	case PairEnd::Busy:
+		return "Pair.Busy";
 	case PairEnd::Failed:
 		break;
 	}
@@ -67,7 +70,6 @@ void App::post_load()
 
 	MeterOptions meter_options;
 
-	meter_options.mic = store.config().mic;
 	meter_options.report = [this](const std::string &frame) {
 		link.send_frame(frame);
 	};
@@ -78,6 +80,7 @@ void App::post_load()
 
 void App::unload()
 {
+	obs_frontend_remove_event_callback(on_frontend_event, this);
 	shut_down();
 	stop_listening();
 	meter.stop();
@@ -228,6 +231,10 @@ void App::shut_down()
 
 void App::start_link(const std::string &token)
 {
+	if (shut) {
+		return;
+	}
+
 	LinkOptions options;
 
 	device_paired = true;
@@ -276,6 +283,10 @@ void App::start_link(const std::string &token)
 
 void App::press_pair()
 {
+	if (shut) {
+		return;
+	}
+
 	PairingOptions options;
 	std::string server = store.config().server;
 
@@ -328,9 +339,15 @@ void App::cancel_pair()
  *
  * Заметки:
  * - Печать не вышла — токен живёт до закрытия OBS, и в файл открытым не идёт.
+ * - После `EXIT` новый поток связи не заводится: его никто не остановил бы, и выход OBS кончился бы
+ *   `std::terminate` на живом потоке. Так же стерегут `start_link` и `press_pair`.
  */
 void App::on_paired(const std::string &token)
 {
+	if (shut) {
+		return;
+	}
+
 	pairing_wanted = false;
 	pairing.cancel();
 
@@ -373,7 +390,7 @@ void App::on_event(const char *type, const char *data)
 
 void App::follow_moves()
 {
-	moves.follow([this](const std::string &data) { on_event(MOVED_EVENT, data.c_str()); });
+	moves.follow();
 }
 
 std::string App::hello()
@@ -425,6 +442,9 @@ Answer App::run_own(const std::string &type, const std::string &data)
 		dock->post([this, clear, copy] { dock->show_update(clear ? nullptr : &copy); });
 	};
 	handlers.camera_shot = camera_shot;
+	handlers.setup_scene = [this](const setup::Ask &ask) {
+		return setup_scene(ask, origin);
+	};
 	handlers.native = native_handlers();
 
 	OwnRequest request;

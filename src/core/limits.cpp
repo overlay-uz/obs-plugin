@@ -16,6 +16,7 @@ const size_t TOGGLES_PER_MINUTE = 30;
 const Clock::duration TOGGLE_WINDOW = std::chrono::minutes(1);
 const size_t SHOTS_PER_SECOND = 8; // сервер спрашивает 4 раза в секунду (`SignalPoll`)
 const Clock::duration SHOT_WINDOW = std::chrono::seconds(1);
+const size_t SETUPS_PER_MINUTE = 6; // каждое нажатие «Поставить в OBS» — два источника
 
 /* Window — окно счёта: отметки, предел и длина окна. */
 struct Window {
@@ -45,6 +46,34 @@ json parsed_object(const std::string &text)
 	json value = json::parse(text, nullptr, false, false);
 
 	return value.is_object() ? value : json::object();
+}
+
+/*
+ * names_twice — запрос называет сцену, вход или источник и именем, и uuid.
+ *
+ * Заметки:
+ * - obs-websocket берёт имя, если оно есть (`Request::ValidateSource`), а `facts.cpp` ищет по uuid:
+ *   с двумя полями лимит проверил бы один источник, а obs-websocket тронул бы другой.
+ */
+bool names_twice(const std::string &text)
+{
+	json data = parsed_object(text);
+	const char *const pairs[][2] = {
+		{"sceneName", "sceneUuid"},
+		{"inputName", "inputUuid"},
+		{"sourceName", "sourceUuid"},
+	};
+
+	for (const auto &pair : pairs) {
+		bool has_name = data.contains(pair[0]) && !data[pair[0]].is_null();
+		bool has_uuid = data.contains(pair[1]) && !data[pair[1]].is_null();
+
+		if (has_name && has_uuid) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 SceneRef ref_of(const json &data, const char *name_key, const char *uuid_key)
@@ -92,6 +121,10 @@ Limits::Limits(ObsFacts given_facts, AppOrigin given_origin)
 
 std::string Limits::before(const Request &request, Clock::time_point now)
 {
+	if (names_twice(request.data)) {
+		return "name the scene, input or source by its name or by its uuid, not both";
+	}
+
 	if (request.type == "SetSceneItemEnabled") {
 		return check_toggle(request.data, now);
 	}
@@ -102,6 +135,10 @@ std::string Limits::before(const Request &request, Clock::time_point now)
 
 	if (request.type == "OverlayCameraShot" && !take_mark({shots, SHOTS_PER_SECOND, SHOT_WINDOW}, now)) {
 		return "more than 8 OverlayCameraShot a second";
+	}
+
+	if (request.type == "OverlaySetupScene" && !take_mark({setups, SETUPS_PER_MINUTE, TOGGLE_WINDOW}, now)) {
+		return "more than 6 OverlaySetupScene a minute";
 	}
 
 	return "";

@@ -31,6 +31,9 @@ function(set_target_properties_plugin target)
     OPTIONAL
   )
 
+  # Лицензия и чужие уведомления — в папку плагина: их несут и zip, и установщик.
+  install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt" DESTINATION "${target}")
+
   if(TARGET plugin-support)
     target_link_libraries(${target} PRIVATE plugin-support)
   endif()

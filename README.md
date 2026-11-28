@@ -16,11 +16,13 @@ The overlay can also work with your scenes, so you set things up once on the sit
 
 ## How to install
 
-1. Download `overlay-uz-<version>-windows-x64-installer.exe` from the [latest release](../../releases/latest).
+1. Download [`overlay-uz-windows-x64-installer.exe`](../../releases/latest/download/overlay-uz-windows-x64-installer.exe)
+   from the [latest release](../../releases/latest).
 2. Close OBS.
 3. Run the installer and follow its steps.
 
-The installer is not signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
+The installer is not signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**. Each release
+lists the SHA-256 of its files in `SHA256SUMS.txt`, so you can check the download first.
 
 ## How to link it to your account
 
@@ -48,7 +50,8 @@ button.
 ## Is it safe?
 
 - The plugin does only the actions in OBS that it is allowed to do. Everything else it refuses.
-- It never reads your stream key and never takes screenshots.
+- It never reads your stream key and never sends a picture of any source. To place the camera, it reads only 144
+  brightness numbers (a 16×9 grid) of the camera that is on air.
 - It keeps no overlay.uz secrets on your computer. It keeps only its own key for your link, and you can revoke it
   in the dashboard.
 
@@ -77,7 +80,8 @@ against OBS 32.0.4 and the Qt 6 of obs-deps 2025-08-23 (`buildspec.json`), so on
 
 - **Windows x64**: `.github/workflows/build.yml` builds on a tag `v*` (or by hand), packs the zip, builds the
   installer with Inno Setup 6 (`installer/overlay-uz.iss`) and creates a draft release with the notes of
-  `RELEASE.md`. The zip is the same plugin for a manual install into `C:\ProgramData\obs-studio\plugins\`.
+  `RELEASE.md`, the installer, the zip and `SHA256SUMS.txt`. The zip is the same plugin for a manual install into
+  `C:\ProgramData\obs-studio\plugins\`. The steps of a release: `RELEASING.md`.
 - **Linux**: a compile check only, there is no working Linux plugin yet. `bash .github/scripts/build-ubuntu.sh` in
   Debian 13 with Qt 6.8, or `bash .github/scripts/docker-linux-build.sh` in a container.
 
@@ -96,4 +100,8 @@ Code comments are in Russian.
 
 ### License
 
-GPL-2.0, as obs-plugintemplate: see `LICENSE`.
+GPL-2.0 or later, as obs-plugintemplate and OBS: see `LICENSE`. Copyright © overlay.uz.
+
+The source of every release is its tagged commit in this repository (`vX.Y.Z`): the commit the installer was built
+from, also attached to the release as GitHub's source archives. Third-party code keeps its own licence (nlohmann/json,
+MIT): its notices ship next to `LICENSE` in the zip, in the installer and with every release.

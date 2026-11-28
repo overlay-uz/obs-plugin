@@ -14,11 +14,12 @@ const char *const SIGNAL = "item_transform";
 
 } // namespace
 
-void SceneMoves::follow(std::function<void(const std::string &data)> given_sink)
+SceneMoves::SceneMoves(std::function<void(const std::string &data)> given_sink) : sink(std::move(given_sink)) {}
+
+void SceneMoves::follow()
 {
 	drop();
 
-	sink = std::move(given_sink);
 	scene = obs_frontend_get_current_scene();
 
 	if (scene == nullptr) {

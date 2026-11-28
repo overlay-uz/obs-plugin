@@ -47,6 +47,7 @@ void Pairing::run()
 	bool got_code = false;
 	bool got_token = false;
 	int close_code = NO_CLOSE_CODE;
+	long refused = 0;
 
 	try {
 		Socket socket;
@@ -56,7 +57,8 @@ void Pairing::run()
 		socket_options.keep_going = &running;
 
 		if (!socket.open(socket_options)) {
-			obs_log(LOG_WARNING, "pairing: %s", socket.reason().c_str());
+			refused = socket.status();
+			obs_log(LOG_WARNING, "pairing: %s (HTTP %ld)", socket.reason().c_str(), refused);
 		} else {
 			OnMessage on_message = [this, &got_code, &got_token](const std::string &message) {
 				PairFrame frame = parse_pair_frame(message);
@@ -108,7 +110,7 @@ void Pairing::run()
 	}
 
 	if (running && !got_token) {
-		options.ended(pair_end(got_code, close_code));
+		options.ended(refused != 0 ? pair_refused(refused) : pair_end(got_code, close_code));
 	}
 }
 

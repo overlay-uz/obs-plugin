@@ -24,7 +24,6 @@ const size_t ITEMS_LIMIT = 1024;
 const char *const FORWARDED[] = {
 	"CurrentProgramSceneChanged",
 	"SceneNameChanged",
-	"StudioModeStateChanged",
 	"CurrentSceneCollectionChanging",
 	"CurrentSceneCollectionChanged",
 	"CurrentProfileChanged",
@@ -38,9 +37,7 @@ const char *const FORWARDED[] = {
 	"InputRemoved",
 	"InputNameChanged",
 	"InputSettingsChanged",
-	"InputMuteStateChanged",
 	"StreamStateChanged",
-	"ExitStarted",
 };
 
 /* period_of — как часто уходит событие одного элемента. */

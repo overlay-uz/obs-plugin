@@ -28,15 +28,20 @@ OVERLAY_TEST(ConfigTakesEveryField)
 	CHECK(read.config.token == "c2VhbGVk");
 }
 
-OVERLAY_TEST(ProbeFileReadsAsTheDefaults)
+OVERLAY_TEST(AFileOfAnOldBuildReadsWithItsOwnFieldsLeftAlone)
 {
-	overlay::ConfigRead read =
-		overlay::parse_config("{\"server\":\"ws://127.0.0.1:5191/plugin\",\"mic\":\"Микрофон\"}");
+	std::string older = "{\"server\":\"wss://app.overlay.uz/ws\",\"mic\":\"Микрофон\","
+			    "\"dock\":\"https://app.overlay.uz/dock/?key=k\",\"token\":\"c2VhbGVk\"}";
+	overlay::ConfigRead read = overlay::parse_config(older);
+	std::string text = overlay::config_text(older, read.config);
 
 	CHECK(read.config.server == overlay::DEFAULT_SERVER);
 	CHECK(read.config.mic.uuid.empty());
 	CHECK(read.config.mic.channel == 3);
-	CHECK(!read.problem.empty());
+	CHECK(read.config.token == "c2VhbGVk");
+	CHECK(read.problem == "mic is not {uuid, channel}, the general input is used");
+	CHECK(overlay::parse_config(text).problem.empty());
+	CHECK(overlay::parse_config(text).config.token == "c2VhbGVk");
 }
 
 OVERLAY_TEST(ChannelOutOfRangeIsTheGeneralInput)
@@ -64,26 +69,6 @@ OVERLAY_TEST(SavedConfigReadsBackAndKeepsForeignFields)
 	CHECK(read.config.token == "c2VhbGVk");
 	CHECK(text.find("\"extra\": 1") != std::string::npos);
 	CHECK(text.find("old") == std::string::npos);
-}
-
-OVERLAY_TEST(SavedConfigDropsTheDockAddressOfAnOlderFile)
-{
-	std::string older = "{\"dock\":\"https://app.overlay.uz/dock?key=secret\",\"extra\":1}";
-
-	CHECK(overlay::has_stale_fields(older));
-
-	std::string text = overlay::config_text(older, overlay::Config());
-
-	CHECK(text.find("secret") == std::string::npos);
-	CHECK(text.find("\"dock\"") == std::string::npos);
-	CHECK(text.find("extra") != std::string::npos);
-	CHECK(!overlay::has_stale_fields(text));
-}
-
-OVERLAY_TEST(FreshConfigHasNothingToDrop)
-{
-	CHECK(!overlay::has_stale_fields(overlay::default_config_text()));
-	CHECK(!overlay::has_stale_fields("{broken"));
 }
 
 OVERLAY_TEST(SavingOverABrokenFileStartsClean)

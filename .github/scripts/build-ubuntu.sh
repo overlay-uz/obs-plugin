@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # Сборка плагина под Linux x86_64: libobs и obs-frontend-api из исходников OBS той версии, что
 # названа в buildspec.json, затем сам плагин по пресету шаблона. Запускается из любой папки;
-# системные пакеты ставит вызывающий (шаг задачи в .github/workflows/plugin.yml, список в
-# книга overlay.uz о плагине «Сборка под Linux»).
+# системные пакеты ставит вызывающий (install-linux-deps.sh).
 #
 # Заметки:
 # - OBS собирается только как библиотека (без интерфейса, плагинов и скриптов): плагину нужны
 #   заголовки и пакеты CMake, которые она ставит в .deps/obs-studio-<версия>-install.
 # - Архив проверяется по sha256 из buildspec.json (ключ linux-x86_64).
-# - BUILD_TARGET=<цель> собирает только её и не ставит и не проверяет модуль.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -64,11 +62,6 @@ cd "${root}"
 
 cmake --preset "${preset}" -DCMAKE_PREFIX_PATH="${prefix}"
 
-# Одна цель вместо всей сборки (так картинки дока не ждут плагин целиком); модуль тогда не проверяется.
-if [[ -n "${BUILD_TARGET:-}" ]]; then
-  cmake --build --preset "${preset}" --parallel "${jobs}" --target "${BUILD_TARGET}"
-  exit 0
-fi
 
 cmake --build --preset "${preset}" --parallel "${jobs}"
 rm -rf "${root}/release/RelWithDebInfo"

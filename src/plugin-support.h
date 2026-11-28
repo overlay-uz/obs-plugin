@@ -1,6 +1,6 @@
 /*
-Plugin Name
-Copyright (C) <Year> <Developer> <Email Address>
+overlay.uz OBS plugin
+Copyright (C) 2026 overlay.uz
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

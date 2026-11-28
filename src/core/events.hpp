@@ -35,8 +35,6 @@ std::string clean_event_data(const std::string &type, const std::string &data, c
  * - Любое другое событие сначала выпускает накопленное: сервер не увидит положение элемента
  *   после его удаления.
  * - Не потокобезопасен: замок держит тот, кто зовёт.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 class EventFilter {
 public:

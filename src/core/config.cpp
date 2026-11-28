@@ -13,8 +13,6 @@ namespace {
 
 using nlohmann::json;
 
-const char *const STALE_DOCK_FIELD = "dock";                   // адрес дока с ключом: на диск больше не идёт
-const char *const PROBE_SERVER = "ws://127.0.0.1:5191/plugin"; // умолчание пробы, оставшееся в файле
 const char *const LOOPBACK_HOST = "127.0.0.1";
 
 #ifdef OVERLAY_PLAIN_SERVER
@@ -37,9 +35,7 @@ std::string read_server(const json &file, std::string &problem)
 		return DEFAULT_SERVER;
 	}
 
-	std::string url = server->get<std::string>();
-
-	return url == PROBE_SERVER ? DEFAULT_SERVER : url;
+	return server->get<std::string>();
 }
 
 MicTarget read_mic(const json &file, std::string &problem)
@@ -182,20 +178,12 @@ std::string config_text(const std::string &old_text, const Config &config)
 
 	file["server"] = config.server;
 	file["mic"] = mic_json(config.mic);
-	file.erase(STALE_DOCK_FIELD);
 	file["token"] = config.token;
 	file["docks"] = docks_json(config.docks);
 	file["placed"] = config.placed;
 	file["cues"] = config.cues;
 
 	return file.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
-}
-
-bool has_stale_fields(const std::string &text)
-{
-	json file = json::parse(text, nullptr, false, true);
-
-	return file.is_object() && file.contains(STALE_DOCK_FIELD);
 }
 
 std::string where(const std::string &url)

@@ -11,6 +11,7 @@
 
 #include "../core/dispatch.hpp"
 #include "../core/queue.hpp"
+#include "../core/refusals.hpp"
 
 namespace overlay {
 
@@ -25,9 +26,8 @@ struct WorkerOptions {
  *
  * Заметки:
  * - Запрос к OBS может ждать графику или интерфейс; поток связи при этом читает и пингует.
- * - В журнал идут тип запроса и код итога, данных нет никогда: там может оказаться секрет.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
+ * - В журнал идут тип запроса и код итога, данных нет никогда: там может оказаться секрет. Отказы и
+ *   кадры без id — не чаще строки в минуту с их числом (`RefusalTally`).
  */
 class Worker {
 public:
@@ -54,6 +54,8 @@ private:
 	std::atomic<bool> running{false};
 	WorkQueue queue;
 	long long session = 0;
+	RefusalTally refusals;
+	RefusalTally drops;
 };
 
 } // namespace overlay

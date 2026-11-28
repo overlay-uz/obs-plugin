@@ -10,20 +10,22 @@
 namespace overlay {
 
 /*
- * SceneMoves — сдвиг элементов сцены в эфире: сигнал libobs `item_transform` → `OverlaySceneItemMoved`.
+ * SceneMoves — сдвиг элементов сцены в эфире: сигнал libobs `item_transform` → `OverlaySceneItemMoved`
+ * со сценой и номером элемента; как часто оно уходит, решает `EventFilter`.
  *
  * Заметки:
  * - obs-websocket рождает `SceneItemTransformChanged`, только пока на него подписан его клиент;
  *   сигнал libobs идёт всегда, поэтому сдвиг камеры плагин узнаёт сам.
- * - Событие несёт только сцену и номер элемента; как часто оно уходит, решает `EventFilter`.
  * - Сцена держится по ссылке до `drop`: отпустить её надо до очистки коллекции сцен.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
+ * - Куда уходит сдвиг, задаётся один раз при создании: сигнал libobs зовёт `sink` из потока графики,
+ *   а `follow` — поток интерфейса, и замена функции между ними была бы гонкой.
  */
 class SceneMoves {
 public:
+	explicit SceneMoves(std::function<void(const std::string &data)> sink);
+
 	/* follow — слушать сцену в эфире; звать из потока интерфейса при смене сцены. */
-	void follow(std::function<void(const std::string &data)> sink);
+	void follow();
 
 	/* drop — перестать слушать и отпустить сцену. */
 	void drop();
@@ -32,7 +34,7 @@ private:
 	static void on_transform(void *param, calldata_t *data);
 
 	obs_source_t *scene = nullptr;
-	std::function<void(const std::string &data)> sink;
+	const std::function<void(const std::string &data)> sink;
 };
 
 } // namespace overlay

@@ -1,3 +1,12 @@
+/*
+ * Заголовок панели браузера obs-browser (panel/browser-panel.hpp), взят из obs-browser без правок:
+ * архив исходников OBS не несёт этот подмодуль, а плагин только зовёт методы панели.
+ *
+ * obs-browser — https://github.com/obsproject/obs-browser
+ * Copyright (C) the obs-browser contributors.
+ * GNU General Public License, version 2 or (at your option) any later version.
+ */
+
 #pragma once
 
 #include <obs-module.h>

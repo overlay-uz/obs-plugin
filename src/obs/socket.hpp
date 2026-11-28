@@ -30,8 +30,6 @@ using OnMessage = std::function<bool(const std::string &message)>;
  * - Токен идёт только заголовком `Authorization`, не в адресе, и в журнал не попадает.
  * - Рукопожатие ограничено 15 с через обратный вызов прогресса, а не `CURLOPT_TIMEOUT_MS`: этот срок
  *   libcurl считает и в отправке по WebSocket (`ws.c`), и он оборвал бы живую связь.
- *
- * Подробно: книга overlay.uz о плагине «Плагин»
  */
 class Socket {
 public:
@@ -58,6 +56,9 @@ public:
 	/* say_goodbye — кадр закрытия 1000, без ожидания ответа. */
 	void say_goodbye();
 
+	/* status — код HTTP ответа на апгрейд; 0 — ответа не было. */
+	long status() const { return http_status; }
+
 	/* close_code — код из кадра закрытия сервера; `NO_CLOSE_CODE` — связь просто оборвалась. */
 	int close_code() const { return last_close_code; }
 
@@ -79,6 +80,7 @@ private:
 	std::string message;
 	std::string last_reason;
 	int last_close_code = NO_CLOSE_CODE;
+	long http_status = 0;
 	Clock::time_point heard_at;
 	Clock::time_point open_deadline = Clock::time_point::max();
 };
