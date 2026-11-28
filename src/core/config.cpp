@@ -104,6 +104,25 @@ std::vector<std::string> read_placed(const json &file)
 	return ids;
 }
 
+/* read_strings — список строк поля; не список — пусто, не строки пропущены. */
+std::vector<std::string> read_strings(const json &file, const char *name)
+{
+	std::vector<std::string> strings;
+	auto list = file.find(name);
+
+	if (list == file.end() || !list->is_array()) {
+		return strings;
+	}
+
+	for (const json &item : *list) {
+		if (item.is_string()) {
+			strings.push_back(item.get<std::string>());
+		}
+	}
+
+	return strings;
+}
+
 json docks_json(const std::vector<dock::DockInfo> &docks)
 {
 	json list = json::array();
@@ -159,6 +178,8 @@ ConfigRead parse_config(const std::string &text)
 	read.config.docks = read_docks(file);
 	read.config.placed = read_placed(file);
 	read.config.cues = !file.contains("cues") || !file["cues"].is_boolean() || file["cues"].get<bool>();
+	read.config.targets_secret = json_text(file, "targetsSecret");
+	read.config.target_prints = read_strings(file, "targetPrints");
 
 	return read;
 }
@@ -182,6 +203,8 @@ std::string config_text(const std::string &old_text, const Config &config)
 	file["docks"] = docks_json(config.docks);
 	file["placed"] = config.placed;
 	file["cues"] = config.cues;
+	file["targetsSecret"] = config.targets_secret;
+	file["targetPrints"] = config.target_prints;
 
 	return file.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

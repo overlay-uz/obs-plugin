@@ -25,6 +25,9 @@ struct Spy {
 	overlay::setup::Ask setup;
 	int setup_calls = 0;
 	long long view_rev = -1;
+	std::vector<overlay::stream::Target> started;
+	int vertical_calls = 0;
+	int stream_calls = 0;
 
 	overlay::OwnHandlers handlers()
 	{
@@ -71,6 +74,28 @@ struct Spy {
 			return answer;
 		};
 
+		given.verticals.setup = [this](const overlay::vertical::Setup &) {
+			vertical_calls++;
+
+			overlay::Answer answer;
+
+			answer.ready = true;
+			answer.code = overlay::SUCCESS_CODE;
+
+			return answer;
+		};
+		given.streams.start = [this](const std::vector<overlay::stream::Target> &targets) {
+			started = targets;
+			stream_calls++;
+
+			overlay::Answer answer;
+
+			answer.ready = true;
+			answer.code = overlay::SUCCESS_CODE;
+
+			return answer;
+		};
+
 		return given;
 	}
 };
@@ -92,7 +117,7 @@ overlay::Answer run(const char *type, const json &data, Spy &spy)
 
 } // namespace
 
-OVERLAY_TEST(OwnRequestsAreTheEightOfTheWire)
+OVERLAY_TEST(OwnRequestsAreTheFourteenOfTheWire)
 {
 	CHECK(overlay::is_own("OverlayDockView"));
 	CHECK(overlay::is_own("OverlayDock"));
@@ -102,7 +127,13 @@ OVERLAY_TEST(OwnRequestsAreTheEightOfTheWire)
 	CHECK(!overlay::is_own("OverlaySetup"));
 	CHECK(overlay::is_own("OverlaySetupScene"));
 	CHECK(!overlay::is_own("GetVersion"));
-	CHECK(overlay::own_requests().size() == 8);
+	CHECK(overlay::is_own("OverlayMultistreamConfirm"));
+	CHECK(overlay::is_own("OverlayMultistreamStart"));
+	CHECK(overlay::is_own("OverlayMultistreamStop"));
+	CHECK(overlay::is_own("OverlayVerticalSetup"));
+	CHECK(overlay::is_own("OverlayVerticalDualFormat"));
+	CHECK(overlay::is_own("OverlayMultistreamForget"));
+	CHECK(overlay::own_requests().size() == 14);
 }
 
 OVERLAY_TEST(DockViewGoesToTheNativeDock)
@@ -324,10 +355,26 @@ OVERLAY_TEST(HelloListsVersionsRequestsAndTheWhitelist)
 	CHECK(hello["requests"] == json(overlay::own_requests()));
 	CHECK(hello["whitelist"] == overlay::WHITELIST_VERSION);
 	CHECK(hello["locale"] == "ru-RU");
-	CHECK(hello["dock"]["version"] == 1);
+	CHECK(hello["dock"]["version"] == 2);
 	CHECK(hello["dock"]["kinds"].size() == 10);
 	CHECK(hello["dock"]["kinds"].back() == "meter");
-	CHECK(hello["events"] == json::array({"OverlaySceneItemMoved"}));
+	CHECK(hello["events"] == json::array({"OverlaySceneItemMoved", "OverlayMultistreamConfirmed",
+					      "OverlayMultistreamState", "OverlayVerticalState"}));
+}
+
+OVERLAY_TEST(HelloNamesTheMultistreamContract)
+{
+	json hello = json::parse(overlay::hello_data(overlay::HelloFacts()));
+
+	CHECK(hello["multistream"] == json::parse(R"({"version":1,"kinds":["youtube","custom"]})"));
+	CHECK(hello["whitelist"] == 7);
+}
+
+OVERLAY_TEST(HelloNamesTheVerticalContract)
+{
+	json hello = json::parse(overlay::hello_data(overlay::HelloFacts()));
+
+	CHECK(hello["vertical"] == json::parse(R"({"version":1,"kinds":["canvas","dual-format"]})"));
 }
 
 OVERLAY_TEST(HelloListsTheThreeDockRequests)
@@ -478,4 +525,60 @@ OVERLAY_TEST(SetupSceneWithAForeignPageNeverReachesItsHandler)
 
 	CHECK(run("OverlaySetupScene", data, spy).code == overlay::LIMIT_CODE);
 	CHECK(spy.setup_calls == 0);
+}
+
+OVERLAY_TEST(MultistreamStartReachesItsHandlerWithParsedTargets)
+{
+	Spy spy;
+	json target = {
+		{"id", "yt"},
+		{"platform", "youtube"},
+		{"key", "abcd-1234"},
+		{"canvas", "main"},
+	};
+
+	CHECK(run("OverlayMultistreamStart", {{"targets", {target}}}, spy).code == overlay::SUCCESS_CODE);
+	CHECK(spy.stream_calls == 1);
+	CHECK(spy.started[0].url == overlay::stream::YOUTUBE_URL);
+}
+
+OVERLAY_TEST(MultistreamStartWithABadTargetNeverReachesItsHandler)
+{
+	Spy spy;
+	json target = {
+		{"id", "kick"},       {"platform", "custom"}, {"url", "rtmp://user@live.example/app"},
+		{"key", "abcd-1234"}, {"canvas", "main"},
+	};
+
+	overlay::Answer answer = run("OverlayMultistreamStart", {{"targets", {target}}}, spy);
+
+	CHECK(answer.code == overlay::LIMIT_CODE);
+	CHECK(answer.comment.find("abcd") == std::string::npos);
+	CHECK(spy.stream_calls == 0);
+}
+
+OVERLAY_TEST(VerticalSetupReachesItsHandlerWithOurPages)
+{
+	Spy spy;
+	json data = {
+		{"on", true},
+		{"backgroundUrl", "https://app.overlay.uz/widgets/background/?out=vertical&key=k"},
+		{"overlayUrl", "https://app.overlay.uz/scene/?out=vertical&key=k"},
+	};
+
+	CHECK(run("OverlayVerticalSetup", data, spy).code == overlay::SUCCESS_CODE);
+	CHECK(spy.vertical_calls == 1);
+}
+
+OVERLAY_TEST(VerticalSetupWithAForeignPageNeverReachesItsHandler)
+{
+	Spy spy;
+	json data = {
+		{"on", true},
+		{"backgroundUrl", "https://evil.example/widgets/background/?out=vertical"},
+		{"overlayUrl", "https://app.overlay.uz/scene/?out=vertical"},
+	};
+
+	CHECK(run("OverlayVerticalSetup", data, spy).code == overlay::LIMIT_CODE);
+	CHECK(spy.vertical_calls == 0);
 }

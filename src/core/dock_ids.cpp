@@ -25,11 +25,18 @@ bool has_id(const std::vector<std::string> &ids, const std::string &id)
 const std::vector<DockInfo> &builtin_docks()
 {
 	static const std::vector<DockInfo> docks = {
-		{"live", "", true},    {"donations", "", true}, {"scene", "", true},  {"health", "", true},
-		{"totals", "", false}, {"firewall", "", false}, {"sound", "", false},
+		{"live", "", true},
+		{"health", "", true},
 	};
 
 	return docks;
+}
+
+bool is_retired(const std::string &id)
+{
+	static const std::vector<std::string> retired = {"donations", "scene", "totals", "firewall", "sound"};
+
+	return has_id(retired, id);
 }
 
 std::string obs_dock_id(const std::string &id)
@@ -46,7 +53,7 @@ std::vector<DockInfo> known_docks(const std::vector<DockInfo> &remembered)
 			break;
 		}
 
-		if (is_element_id(dock.id) && !has_dock(docks, dock.id)) {
+		if (is_element_id(dock.id) && !is_retired(dock.id) && !has_dock(docks, dock.id)) {
 			docks.push_back(dock);
 		}
 	}
@@ -59,6 +66,10 @@ std::vector<DockInfo> remember_docks(const std::vector<DockInfo> &remembered, co
 	std::vector<DockInfo> kept = remembered;
 
 	for (const Dock &dock : view.docks) {
+		if (is_retired(dock.id)) {
+			continue;
+		}
+
 		auto found = std::find_if(kept.begin(), kept.end(),
 					  [&dock](const DockInfo &info) { return info.id == dock.id; });
 

@@ -100,7 +100,10 @@ Code comments are in Russian.
 
 ### License
 
-GPL-2.0 or later, as obs-plugintemplate and OBS: see `LICENSE`. Copyright © overlay.uz.
+The sources are GPL-2.0 or later, as obs-plugintemplate and OBS: see `LICENSE`. Two files adapt code of GPL-2.0-only
+works and are GPL-2.0-only themselves: `src/obs/multistream_output.cpp` (obs-multi-rtmp, Aitum Vertical) and
+`src/obs/vertical_canvas.cpp` (Aitum Vertical). The plugin as a whole is therefore distributed under GPL-2.0.
+Copyright © overlay.uz.
 
 The source of every release is its tagged commit in this repository (`vX.Y.Z`): the commit the installer was built
 from, also attached to the release as GitHub's source archives. Third-party code keeps its own licence (nlohmann/json,

@@ -57,6 +57,9 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 		"InputSettingsChanged",
 		"StreamStateChanged",
 		"OverlaySceneItemMoved",
+		"OverlayMultistreamConfirmed",
+		"OverlayMultistreamState",
+		"OverlayVerticalState",
 	};
 
 	for (const char *type : forwarded) {
@@ -270,4 +273,36 @@ OVERLAY_TEST(AMoveAndATransformOfOneItemDoNotHoldEachOther)
 
 	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start).size() == 1);
 	CHECK(filter.take("SceneItemTransformChanged", moved(1), start).size() == 1);
+}
+
+OVERLAY_TEST(MultistreamStateLeavesWithItsFieldsOnly)
+{
+	overlay::EventFilter filter(production());
+	std::string data = R"({"targets":[{"id":"yt","state":"failed","code":-2,"error":"rtmp://x/key"}]})";
+
+	std::vector<std::string> frames = filter.take("OverlayMultistreamState", data, overlay::Clock::now());
+
+	CHECK(frames.size() == 1);
+	CHECK(frames[0].find("error") == std::string::npos);
+	CHECK(frames[0].find("\"code\":-2") != std::string::npos);
+}
+
+OVERLAY_TEST(CrookedOwnEventStaysInObs)
+{
+	overlay::EventFilter filter(production());
+
+	CHECK(filter.take("OverlayMultistreamConfirmed", R"({"id":"yt"})", overlay::Clock::now()).empty());
+	CHECK(filter.take("OverlayMultistreamState", "[]", overlay::Clock::now()).empty());
+}
+
+OVERLAY_TEST(VerticalStateLeavesWithItsFourFieldsOnly)
+{
+	overlay::EventFilter filter(production());
+	std::string data = R"({"canvas":"ready","on":true,"dualFormat":"off","scene":true,"url":"https://x/?key=k"})";
+
+	std::vector<std::string> frames = filter.take("OverlayVerticalState", data, overlay::Clock::now());
+
+	CHECK(frames.size() == 1);
+	CHECK(frames[0].find("key") == std::string::npos);
+	CHECK(filter.take("OverlayVerticalState", "{}", overlay::Clock::now()).empty());
 }

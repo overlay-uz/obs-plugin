@@ -88,6 +88,15 @@ void Store::forget_pairing()
 	write();
 }
 
+void Store::save_targets(const std::string &sealed_secret, const std::vector<std::string> &prints)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	current.targets_secret = sealed_secret;
+	current.target_prints = prints;
+	write();
+}
+
 void Store::save_docks(const std::function<void(Config &config)> &change)
 {
 	std::lock_guard<std::mutex> lock(mutex);

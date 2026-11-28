@@ -49,7 +49,7 @@ void Link::send_frame(std::string frame)
 {
 	std::lock_guard<std::mutex> lock(mutex);
 
-	if (!open) {
+	if (!open || gate.hold(frame)) {
 		return;
 	}
 
@@ -160,6 +160,7 @@ void Link::serve(Socket &socket)
 		std::lock_guard<std::mutex> lock(mutex);
 
 		outgoing.clear();
+		gate.close();
 		open = true;
 		dropped = 0;
 		session++;
@@ -168,6 +169,18 @@ void Link::serve(Socket &socket)
 	options.state(LinkState::Connected);
 
 	bool alive = socket.send_text(options.hello());
+
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+
+		for (std::string &frame : gate.open()) {
+			outgoing.push_back(std::move(frame));
+		}
+	}
+
+	if (alive && options.greeted) {
+		options.greeted();
+	}
 	OnMessage on_message = [this, &socket](const std::string &message) {
 		return take_message(socket, message);
 	};

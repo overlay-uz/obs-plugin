@@ -4,6 +4,7 @@
 
 #include <deque>
 #include <functional>
+#include <map>
 #include <string>
 
 #include "backoff.hpp"
@@ -65,12 +66,13 @@ public:
 private:
 	std::string check_toggle(const std::string &data, Clock::time_point now);
 	std::string check_press(const std::string &data) const;
+	std::string check_per_minute(const std::string &type, Clock::time_point now);
 
 	ObsFacts facts;
 	AppOrigin origin;
 	std::deque<Clock::time_point> toggles;
 	std::deque<Clock::time_point> shots;
-	std::deque<Clock::time_point> setups;
+	std::map<std::string, std::deque<Clock::time_point>> per_minute; // свои запросы с пределом в минуту
 };
 
 } // namespace overlay

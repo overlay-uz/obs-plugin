@@ -150,6 +150,27 @@ OVERLAY_TEST(SavedConfigKeepsDocksPlacedAndCues)
 	CHECK(!read.config.cues);
 }
 
+OVERLAY_TEST(SavedConfigKeepsTheTargetsSecretAndPrints)
+{
+	overlay::Config config;
+
+	config.targets_secret = "c2VhbGVk";
+	config.target_prints = {std::string(64, 'a'), std::string(64, 'b')};
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+
+	CHECK(read.config.targets_secret == "c2VhbGVk");
+	CHECK(read.config.target_prints == config.target_prints);
+}
+
+OVERLAY_TEST(OlderConfigHasNoTargetsSecretAndNoPrints)
+{
+	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\",\"targetPrints\":[1,\"p\"]}");
+
+	CHECK(read.config.targets_secret.empty());
+	CHECK(read.config.target_prints == std::vector<std::string>({"p"}));
+}
+
 OVERLAY_TEST(OlderConfigHasCuesOnAndNoDocks)
 {
 	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\"}");

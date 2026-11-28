@@ -69,6 +69,9 @@ public:
 	/* show_update — строка об обновлении; `nullptr` — убрать. */
 	void show_update(const Update *update);
 
+	/* show_also — строка «Идёт также на: …» из разбора плагина; пусто — убрать. */
+	void show_also(const std::string &line);
+
 	/* shut — закрыть браузер, пока CEF жив: зовётся при выходе из OBS. */
 	void shut();
 
@@ -90,6 +93,7 @@ private:
 	std::string pair_url;
 	QLabel *link_line = nullptr;
 	QLabel *update_line = nullptr;
+	QLabel *also_line = nullptr;
 	QPushButton *update_button = nullptr;
 	QStackedLayout *pages = nullptr;
 	QWidget *pair_page = nullptr;

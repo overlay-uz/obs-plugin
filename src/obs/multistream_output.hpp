@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+#pragma once
+
+#include <obs.h>
+
+#include "../core/multistream_plan.hpp"
+#include "../core/stream_target.hpp"
+
+namespace overlay {
+
+/* Encoders — кодировщики цели со своими ссылками: дорожки основного выхода или свой (`own`). */
+struct Encoders {
+	obs_encoder_t *video = nullptr;
+	obs_encoder_t *audio = nullptr;
+	obs_encoder_t *own = nullptr;
+	std::string codec;
+};
+
+/*
+ * pick_encoders — кодировщики цели по холсту: дорожка основного выхода с тем же видео, для вертикали
+ * без такой — свой кодировщик того же типа с битрейтом не выше основного и 6000.
+ *
+ * Заметки:
+ * - Основной выход берётся у фронтенда (`obs_frontend_get_streaming_output`): при улучшенном вещании
+ *   это выход multitrack, и его дорожки — `obs_output_get_video_encoder2`.
+ * - Только из потока интерфейса, и каждая дорожка берётся со ссылкой сразу: улучшенное вещание
+ *   уничтожает свои кодировщики при остановке эфира, а `canvas_video` меняет сброс видео OBS.
+ */
+Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video);
+
+/* Output — выход цели и его сервис; ключ живёт только в настройках сервиса OBS. */
+struct Output {
+	obs_output_t *output = nullptr;
+	obs_service_t *service = nullptr;
+	obs_encoder_t *own = nullptr;
+};
+
+/*
+ * make_output — частный `rtmp_custom` и `rtmp_output` цели по профилю OBS: задержка, переподключение,
+ * `bind_ip`; кодировщики уже выбраны. Выход ещё не запущен.
+ *
+ * Заметки:
+ * - Сервис частный (`obs_service_create_private`): его нет ни в списках OBS, ни в ответах obs-websocket.
+ * - Сборка по образцу obs-multi-rtmp (`push-widget.cpp`, GPL-2.0): сервис ставится до кодировщиков, а
+ *   отпускается после выхода — выход держит на него указатель без ссылки.
+ */
+Output make_output(const stream::Target &target, const Encoders &encoders);
+
+/* release_borrowed — отпустить ссылки на дорожки основного выхода; `own` остаётся у `Output`. */
+void release_borrowed(Encoders &encoders);
+
+/* release_output — выход раньше сервиса, свой кодировщик последним. */
+void release_output(Output &output);
+
+} // namespace overlay

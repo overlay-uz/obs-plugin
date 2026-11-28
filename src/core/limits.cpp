@@ -16,7 +16,22 @@ const size_t TOGGLES_PER_MINUTE = 30;
 const Clock::duration TOGGLE_WINDOW = std::chrono::minutes(1);
 const size_t SHOTS_PER_SECOND = 8; // сервер спрашивает 4 раза в секунду (`SignalPoll`)
 const Clock::duration SHOT_WINDOW = std::chrono::seconds(1);
-const size_t SETUPS_PER_MINUTE = 6; // каждое нажатие «Поставить в OBS» — два источника
+
+/* PerMinute — свой запрос и сколько его можно за минуту. */
+struct PerMinute {
+	const char *type;
+	size_t limit;
+};
+
+const PerMinute PER_MINUTE[] = {
+	{"OverlaySetupScene", 6},         // каждое нажатие «Поставить в OBS» — два источника
+	{"OverlayMultistreamConfirm", 3}, // каждое — окно в OBS стримера
+	{"OverlayMultistreamStart", 30},  // сервер шлёт его на старт эфира и после hello
+	{"OverlayMultistreamStop", 30},   // цель выключили в панели
+	{"OverlayMultistreamForget", 10}, // цель удалена или сменила ключ
+	{"OverlayVerticalSetup", 6},      // каждое нажатие «Поставить вертикаль»
+	{"OverlayVerticalDualFormat", 6}, // каждое нажатие «Двойной формат»
+};
 
 /* Window — окно счёта: отметки, предел и длина окна. */
 struct Window {
@@ -137,11 +152,7 @@ std::string Limits::before(const Request &request, Clock::time_point now)
 		return "more than 8 OverlayCameraShot a second";
 	}
 
-	if (request.type == "OverlaySetupScene" && !take_mark({setups, SETUPS_PER_MINUTE, TOGGLE_WINDOW}, now)) {
-		return "more than 6 OverlaySetupScene a minute";
-	}
-
-	return "";
+	return check_per_minute(request.type, now);
 }
 
 Cut Limits::after(const std::string &type, const std::string &data) const
@@ -192,6 +203,18 @@ std::string Limits::check_toggle(const std::string &data, Clock::time_point now)
 
 	if (!take_mark({toggles, TOGGLES_PER_MINUTE, TOGGLE_WINDOW}, now)) {
 		return "more than 30 SetSceneItemEnabled a minute";
+	}
+
+	return "";
+}
+
+/* check_per_minute — свой запрос с пределом в минуту: сверх — слова отказа. */
+std::string Limits::check_per_minute(const std::string &type, Clock::time_point now)
+{
+	for (const PerMinute &row : PER_MINUTE) {
+		if (type == row.type && !take_mark({per_minute[type], row.limit, TOGGLE_WINDOW}, now)) {
+			return "more than " + std::to_string(row.limit) + " " + type + " a minute";
+		}
 	}
 
 	return "";

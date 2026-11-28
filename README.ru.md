@@ -99,7 +99,10 @@ OBS. Не помогло: запустите установщик ещё раз.
 
 ### Лицензия
 
-GPL-2.0 или новее, как у obs-plugintemplate и OBS: см. `LICENSE`. Copyright © overlay.uz.
+Исходники — под GPL-2.0 или новее, как у obs-plugintemplate и OBS: см. `LICENSE`. Два файла взяты по образцу
+работ под GPL-2.0-only и сами остаются GPL-2.0-only: `src/obs/multistream_output.cpp` (obs-multi-rtmp, Aitum
+Vertical) и `src/obs/vertical_canvas.cpp` (Aitum Vertical). Поэтому плагин целиком распространяется под GPL-2.0.
+Copyright © overlay.uz.
 
 Исходники каждого выпуска — его коммит с тегом в этом репозитории (`vX.Y.Z`): из него собран установщик; GitHub
 прикладывает их к выпуску и архивами. Чужой код сохраняет свою лицензию (nlohmann/json, MIT): её уведомления лежат

@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "setup.hpp"
+#include "url.hpp"
+
+namespace overlay::vertical {
+
+/*
+ * Вертикаль без OBS: разбор `OverlayVerticalSetup` и `OverlayVerticalDualFormat`, места элементов,
+ * решение двойного формата по значениям профиля и ворота холста.
+ *
+ * Заметки:
+ * - Адреса — только наш хост и пути своих страниц с `out=vertical`, камера и игра — входы стримера по
+ *   uuid внутри 1080×1920: сломанный сервер не поставит в OBS чужую страницу и не создаст входа.
+ * - API холстов OBS помечен нестабильным, поэтому каждый шаг идёт через `gate_of`, а холст в эфире не
+ *   создаётся и не сбрасывается (502).
+ */
+
+const char *const SETUP_REQUEST = "OverlayVerticalSetup";
+const char *const DUAL_FORMAT_REQUEST = "OverlayVerticalDualFormat";
+const char *const STATE_EVENT = "OverlayVerticalState";
+const char *const CANVAS_NAME = "Overlay · Вертикаль";
+const char *const SCENE_NAME = "Overlay · Вертикаль";
+const char *const BACKGROUND_NAME = "Overlay · Вертикаль · Фон";
+const char *const OVERLAY_NAME = "Overlay · Вертикаль · Оверлей";
+const int WIDTH = 1080;
+const int HEIGHT = 1920;
+const size_t FEEDS_LIMIT = 2;
+const int STREAM_RUNNING = 502;   // obs-websocket: StreamRunning — нельзя в эфире
+const int NOT_FOUND = 600;        // obs-websocket: ResourceNotFound — холста или входа нет
+const int NAME_TAKEN = 601;       // obs-websocket: ResourceAlreadyExists — под нашим именем чужое
+const int NOT_ON_PROGRAM = 604;   // obs-websocket: InvalidResourceState — вход не в сцене эфира
+const int NOT_CONFIGURABLE = 606; // obs-websocket: ResourceNotConfigurable — сервис без улучшенного вещания
+
+/* Role — что за вход стримера стоит в вертикали. */
+enum class Role { Camera, Game };
+
+/* Crop — обрезка входа в его пикселях, как `obs_sceneitem_crop`. */
+struct Crop {
+	int left = 0;
+	int top = 0;
+	int right = 0;
+	int bottom = 0;
+};
+
+/* Feed — вход стримера основного холста и его место в 1080×1920. */
+struct Feed {
+	Role role = Role::Camera;
+	std::string source_uuid;
+	int left = 0;
+	int top = 0;
+	int width = 0;
+	int height = 0;
+	Crop crop;
+};
+
+/* Setup — что просит сервер; при `on: false` остальное не читается. */
+struct Setup {
+	bool on = false;
+	std::string background;
+	std::string overlay;
+	std::vector<Feed> feeds;
+};
+
+/* SetupParsed — разобранный `OverlayVerticalSetup` или слова отказа (903). */
+struct SetupParsed {
+	Setup setup;
+	std::string refusal;
+};
+
+/* parse_setup — `{on, backgroundUrl, overlayUrl, feeds}`. */
+SetupParsed parse_setup(const std::string &data, const AppOrigin &origin);
+
+/* DualParsed — разобранный `OverlayVerticalDualFormat {on}` или слова отказа. */
+struct DualParsed {
+	bool on = false;
+	std::string refusal;
+};
+
+/* parse_dual — `{on}`: флаг и больше ничего. */
+DualParsed parse_dual(const std::string &data);
+
+/* sources_of — наши два источника вертикали: «Фон» внизу, «Оверлей» вверху, оба звуком через OBS. */
+std::vector<setup::Source> sources_of(const Setup &setup);
+
+/* browser_settings — настройки браузера вертикали: адрес, 1080×1920 и флаги. */
+std::string browser_settings(const setup::Source &source);
+
+/* Placement — элемент входа: левый верх и рамка в холсте, обрезка в пикселях входа. */
+struct Placement {
+	float x = 0;
+	float y = 0;
+	float width = 0;
+	float height = 0;
+	Crop crop;
+};
+
+/* place — место входа: рамка из раскладки, вход заполняет её с обрезкой по краям рамки. */
+Placement place(const Feed &feed);
+
+/*
+ * keeps_item — остаётся ли элемент в сцене вертикали: наш браузер — всегда, вход стримера — только пока
+ * он в сцене эфира основного холста.
+ *
+ * Заметки:
+ * - Вертикаль показывает только то, что уже идёт в основной эфир: сломанный сервер не выведет в неё
+ *   спрятанную камеру или захват экрана.
+ */
+bool keeps_item(bool ours, bool on_program);
+
+/* Gate — можно ли работать с холстом. */
+enum class Gate { Ready, Missing, NoVideo };
+
+/* CanvasFacts — что OBS сказал о холсте с нашим именем. */
+struct CanvasFacts {
+	bool found = false;
+	bool removed = false;
+	bool has_video = false;
+};
+
+/* gate_of — удалённый холст равен отсутствию; без видео он есть, но рисовать нечем. */
+Gate gate_of(const CanvasFacts &facts);
+
+/* CanvasStep — что сделать с холстом перед сценой. */
+enum class CanvasStep { Use, Create, Reset, Refuse };
+
+/* canvas_step — создать или сбросить холст можно только вне эфира: в эфире — отказ 502. */
+CanvasStep canvas_step(Gate gate, bool streaming);
+
+/* setup_answer — `{canvas, background, overlay}`: `created`, `found` или `updated`. */
+std::string setup_answer(CanvasStep canvas, const std::vector<setup::Step> &steps);
+
+/* DualFacts — профиль OBS и что плагин помнит о двойном формате. */
+struct DualFacts {
+	bool on = false;
+	bool streaming = false;
+	bool has_multitrack_url = false; // у сервиса основного эфира есть улучшенное вещание (Twitch)
+	bool enabled = false;            // `Stream1/EnableMultitrackVideo`
+	std::string extra_canvas;        // `Stream1/MultitrackExtraCanvas`
+	std::string our_uuid;            // uuid нашего холста
+	bool own = false;                // `OverlayUz/DualFormatOwn` профиля: `EnableMultitrackVideo` включал плагин
+};
+
+/* DualPlan — что записать в профиль; `code` не 0 — ничего, отказ. */
+struct DualPlan {
+	int code = 0;
+	bool set_enabled = false;
+	bool enabled = false;
+	bool set_canvas = false;
+	bool remove_canvas = false;
+	bool own = false;
+};
+
+/*
+ * dual_plan — двойной формат: только вне эфира и только при улучшенном вещании сервиса.
+ *
+ * Заметки:
+ * - «Выкл» убирает только наш uuid и выключает `EnableMultitrackVideo`, только если его включал плагин:
+ *   улучшенное вещание, которое стример включил сам, остаётся.
+ */
+DualPlan dual_plan(const DualFacts &facts);
+
+/*
+ * plan_writes — меняет ли план профиль: ключи OBS или своё `DualFormatOwn`.
+ *
+ * Заметки:
+ * - План без перемен ничего не пишет: «вкл» поверх включённого стримером улучшенного вещания не
+ *   делает его «нашим».
+ */
+bool plan_writes(const DualFacts &facts, const DualPlan &plan);
+
+/* dual_word — `on`, `off` или `unavailable` для `OverlayVerticalState` и ответа. */
+const char *dual_word(const DualFacts &facts);
+
+/* StateFacts — данные `OverlayVerticalState`. */
+struct StateFacts {
+	bool ready = false;
+	bool on = false;
+	std::string dual_format = "unavailable";
+	bool scene = false;
+};
+
+/* state_data — `{canvas: "none" | "ready", on, dualFormat, scene}`. */
+std::string state_data(const StateFacts &facts);
+
+/* clean_state — данные события на пути к серверу: только его четыре поля; кривые — пусто. */
+std::string clean_state(const std::string &data);
+
+} // namespace overlay::vertical

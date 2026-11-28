@@ -8,6 +8,9 @@
 
 #include "frame.hpp"
 #include "limits.hpp"
+#include "multistream_plan.hpp"
+#include "stream_target.hpp"
+#include "vertical.hpp"
 
 namespace overlay {
 
@@ -38,6 +41,9 @@ const char *const FORWARDED[] = {
 	"InputNameChanged",
 	"InputSettingsChanged",
 	"StreamStateChanged",
+	stream::CONFIRMED_EVENT,
+	stream::STATE_EVENT,
+	vertical::STATE_EVENT,
 };
 
 /* period_of — как часто уходит событие одного элемента. */
@@ -83,6 +89,22 @@ std::string item_key(const std::string &type, const json &data)
 	return type + "/" + scene + "/" + (item != data.end() ? item->dump() : "");
 }
 
+/* is_own_event — своё событие плагина: его данные плагин собирает сам, и кривые не уходят вовсе. */
+bool is_own_event(const std::string &type)
+{
+	return type == stream::CONFIRMED_EVENT || type == stream::STATE_EVENT || type == vertical::STATE_EVENT;
+}
+
+/* own_event_data — данные своего события только из его полей; кривые — пусто. */
+std::string own_event_data(const std::string &type, const std::string &data)
+{
+	if (type == vertical::STATE_EVENT) {
+		return vertical::clean_state(data);
+	}
+
+	return type == stream::CONFIRMED_EVENT ? multistream::clean_confirmed(data) : multistream::clean_state(data);
+}
+
 } // namespace
 
 bool is_forwarded(const std::string &type)
@@ -100,6 +122,10 @@ std::string clean_event_data(const std::string &type, const std::string &data, c
 {
 	if (type == MOVED_EVENT) {
 		return moved_data(data);
+	}
+
+	if (is_own_event(type)) {
+		return own_event_data(type, data);
 	}
 
 	if (type != "InputCreated" && type != "InputSettingsChanged") {
@@ -142,8 +168,15 @@ std::vector<std::string> EventFilter::take(const std::string &type, const std::s
 		return take_held(type, clean_event_data(type, data, origin), now);
 	}
 
+	std::string cleaned = clean_event_data(type, data, origin);
+
 	release_all(frames);
-	frames.push_back(event_frame(type, clean_event_data(type, data, origin)));
+
+	if (is_own_event(type) && cleaned.empty()) {
+		return frames;
+	}
+
+	frames.push_back(event_frame(type, cleaned));
 
 	return frames;
 }

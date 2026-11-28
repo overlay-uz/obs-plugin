@@ -1,7 +1,9 @@
 overlay.uz OBS plugin — third-party notices
 
 The plugin itself is licensed under the GNU General Public License, version 2 or (at your option)
-any later version: see LICENSE. It contains or is built from the third-party works below.
+any later version: see LICENSE. Two of its files adapt code of GPL-2.0-only works and are
+GPL-2.0-only themselves (see below), so the plugin as a whole is distributed under version 2. It
+contains or is built from the third-party works below.
 
 -------------------------------------------------------------------------------
 JSON for Modern C++ (nlohmann/json) 3.11.3
@@ -43,6 +45,21 @@ obs-browser panel header (src/vendor/browser-panel.hpp)
 https://github.com/obsproject/obs-browser
 Copyright (C) the obs-browser contributors
 GNU General Public License, version 2 or later (see LICENSE).
+-------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------
+obs-multi-rtmp (sorayuki), commit 11f14ef
+https://github.com/sorayuki/obs-multi-rtmp
+Adapted in src/obs/multistream_output.cpp: building an rtmp_output on the main stream's encoders.
+GNU General Public License, version 2 (see LICENSE); that file is GPL-2.0-only.
+-------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------
+Aitum Vertical (Aitum, Exeldro), commit d7e88a5
+https://github.com/Aitum/obs-vertical-canvas
+Adapted in src/obs/vertical_canvas.cpp and src/obs/multistream_output.cpp: finding the canvas by name,
+its video copy, and the enhanced broadcasting track of the canvas video.
+GNU General Public License, version 2 (see LICENSE); those files are GPL-2.0-only.
 -------------------------------------------------------------------------------
 
 -------------------------------------------------------------------------------

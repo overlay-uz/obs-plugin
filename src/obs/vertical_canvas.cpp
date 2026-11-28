@@ -1,0 +1,374 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+/* Поиск и создание холста — по образцу Aitum Vertical (GPLv2 без «или позже»): лицензия файла — его. */
+
+#include "vertical_canvas.hpp"
+
+#include <cstring>
+
+#include <QCoreApplication>
+#include <QThread>
+
+#include <obs-frontend-api.h>
+#include <plugin-support.h>
+
+#include "../core/frame.hpp"
+#include "dual_format.hpp"
+#include "ui_call.hpp"
+#include "vertical_scene.hpp"
+
+namespace overlay {
+
+namespace {
+
+const std::chrono::milliseconds UI_WAIT = std::chrono::seconds(5);
+const int PROCESSING_FAILED = 702; // obs-websocket: RequestProcessingFailed
+const char *const CLEARING_WORDS = "the scene collection is changing or OBS is exiting";
+
+Answer done(const std::string &data)
+{
+	Answer answer;
+
+	answer.ready = true;
+	answer.code = SUCCESS_CODE;
+	answer.data = data;
+
+	return answer;
+}
+
+Answer failure(int code, const char *comment)
+{
+	Answer answer;
+
+	answer.ready = true;
+	answer.code = code;
+	answer.comment = comment;
+
+	return answer;
+}
+
+/* refusal_words — слова отказа проверки сцены. */
+const char *refusal_words(int code)
+{
+	if (code == vertical::NAME_TAKEN) {
+		return "a source of our name is not our page";
+	}
+
+	return code == vertical::NOT_ON_PROGRAM ? "a feed is not on the program scene"
+						: "a feed is not an input of the main canvas";
+}
+
+/* found_canvas — наш холст фронтенда со ссылкой; удалённый не считается. */
+obs_canvas_t *found_canvas()
+{
+	obs_frontend_canvas_list list = {};
+	obs_canvas_t *found = nullptr;
+
+	obs_frontend_get_canvases(&list);
+
+	for (size_t i = 0; i < list.canvases.num && found == nullptr; i++) {
+		obs_canvas_t *each = list.canvases.array[i];
+		bool ours = std::strcmp(obs_canvas_get_name(each), vertical::CANVAS_NAME) == 0;
+
+		if (ours && !obs_canvas_removed(each)) {
+			found = obs_canvas_get_ref(each);
+		}
+	}
+
+	obs_frontend_canvas_list_free(&list);
+
+	return found;
+}
+
+/* reset_video — видео холста: копия основного с базой и выходом 1080×1920. */
+bool reset_video(obs_canvas_t *canvas)
+{
+	obs_video_info video = {};
+
+	if (!obs_get_video_info(&video)) {
+		return false;
+	}
+
+	video.base_width = vertical::WIDTH;
+	video.base_height = vertical::HEIGHT;
+	video.output_width = vertical::WIDTH;
+	video.output_height = vertical::HEIGHT;
+
+	return obs_canvas_reset_video(canvas, &video);
+}
+
+/* channel_is_ours — в канале 0 стоит наша сцена: вертикаль включена. */
+bool channel_is_ours(obs_canvas_t *canvas)
+{
+	obs_scene_t *scene = our_scene(canvas);
+	obs_source_t *channel = obs_canvas_get_channel(canvas, 0);
+	bool ours = scene != nullptr && channel != nullptr && channel == obs_scene_get_source(scene);
+
+	obs_source_release(channel);
+	obs_scene_release(scene);
+
+	return ours;
+}
+
+} // namespace
+
+VerticalCanvas::~VerticalCanvas()
+{
+	*alive = false;
+}
+
+void VerticalCanvas::start(VerticalOptions given)
+{
+	options = std::move(given);
+}
+
+void VerticalCanvas::find()
+{
+	obs_canvas_t *fresh = found_canvas();
+	obs_canvas_t *old = nullptr;
+	bool lost = false;
+
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+
+		old = canvas;
+		lost = old != nullptr && old != fresh;
+		canvas = fresh;
+	}
+
+	if (lost && options.lost) {
+		options.lost();
+	}
+
+	obs_canvas_release(old);
+	tell_state();
+}
+
+void VerticalCanvas::program_changed()
+{
+	obs_scene_t *scene = gate() == vertical::Gate::Ready ? our_scene(canvas) : nullptr;
+
+	if (scene == nullptr) {
+		program.unwatch();
+		feeds.clear();
+
+		return;
+	}
+
+	std::vector<vertical::Feed> shown = feeds.empty() ? feeds_in(scene) : feeds;
+	ProgramFacts facts = program_facts();
+
+	show_feeds(scene, shown, facts.tree);
+	program.watch(facts.scenes, [this] { queue_refresh(); });
+	release_facts(facts);
+	obs_scene_release(scene);
+}
+
+void VerticalCanvas::set_clearing(bool on)
+{
+	clearing = on;
+
+	if (on) {
+		program.unwatch();
+	}
+}
+
+/* queue_refresh — сигнал сцены из любого потока: одна проверка в потоке интерфейса на пачку сигналов. */
+void VerticalCanvas::queue_refresh()
+{
+	if (queued.exchange(true)) {
+		return;
+	}
+
+	std::shared_ptr<std::atomic<bool>> living = alive;
+
+	QMetaObject::invokeMethod(
+		qApp,
+		[this, living] {
+			if (*living) {
+				queued = false;
+				program_changed();
+			}
+		},
+		Qt::QueuedConnection);
+}
+
+void VerticalCanvas::drop()
+{
+	obs_canvas_t *old = nullptr;
+
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+
+		old = canvas;
+		canvas = nullptr;
+	}
+
+	program.unwatch();
+
+	if (old != nullptr && options.lost) {
+		options.lost();
+	}
+
+	obs_canvas_release(old);
+}
+
+video_t *VerticalCanvas::video()
+{
+	return gate() == vertical::Gate::Ready ? obs_canvas_get_video(canvas) : nullptr;
+}
+
+Answer VerticalCanvas::setup(const vertical::Setup &setup)
+{
+	return ui_call([this,
+			setup] { return clearing ? failure(PROCESSING_FAILED, CLEARING_WORDS) : setup_here(setup); },
+		       UI_WAIT);
+}
+
+Answer VerticalCanvas::dual_format(bool on)
+{
+	return ui_call([this, on] { return clearing ? failure(PROCESSING_FAILED, CLEARING_WORDS) : dual_here(on); },
+		       UI_WAIT);
+}
+
+void VerticalCanvas::tell_state()
+{
+	std::string data;
+
+	if (QThread::currentThread() == qApp->thread()) {
+		data = state_here();
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+
+		if (!data.empty()) {
+			last_state = data;
+		}
+
+		data = last_state.empty() ? vertical::state_data(vertical::StateFacts()) : last_state;
+	}
+
+	options.event(vertical::STATE_EVENT, data);
+}
+
+/*
+ * setup_here — холст, сцена и канал по просьбе; в потоке интерфейса.
+ *
+ * Заметки:
+ * - Всё проверяется до первой правки: эфир (502), чужой источник под нашим именем (601), вход, которого
+ *   нет (600) или который эфир не показывает (604), — и тогда в OBS не меняется ничего.
+ * - Входы становятся видимы только проверкой эфира (`program_changed`), не самой настройкой.
+ */
+Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
+{
+	vertical::Gate now = gate();
+
+	if (!setup.on) {
+		if (now == vertical::Gate::Missing) {
+			return failure(vertical::NOT_FOUND, "no vertical canvas");
+		}
+
+		obs_canvas_set_channel(canvas, 0, nullptr);
+		tell_state();
+
+		return done(vertical::setup_answer(vertical::CanvasStep::Use, {}));
+	}
+
+	vertical::CanvasStep step = vertical::canvas_step(now, obs_frontend_streaming_active());
+
+	if (step == vertical::CanvasStep::Refuse) {
+		return failure(vertical::STREAM_RUNNING, "the canvas cannot be created or reset on air");
+	}
+
+	ScenePlan plan;
+	int refusal = plan_scene(setup, options.origin, plan);
+
+	if (refusal != 0) {
+		release_plan(plan);
+
+		return failure(refusal, plan.parent_cut ? "a parent crops the feed" : refusal_words(refusal));
+	}
+
+	if (step == vertical::CanvasStep::Create) {
+		obs_canvas_release(obs_frontend_add_canvas(vertical::CANVAS_NAME, nullptr, ACTIVATE | SCENE_REF));
+		find();
+	}
+
+	bool ready = canvas != nullptr && (step == vertical::CanvasStep::Use || reset_video(canvas));
+	obs_scene_t *scene = ready ? build_scene(canvas, setup, plan) : nullptr;
+
+	release_plan(plan);
+
+	if (scene == nullptr) {
+		find();
+
+		return failure(PROCESSING_FAILED, "OBS did not make the vertical canvas");
+	}
+
+	feeds = setup.feeds;
+	obs_canvas_set_channel(canvas, 0, obs_scene_get_source(scene));
+	obs_scene_release(scene);
+	find();
+	program_changed();
+
+	return done(vertical::setup_answer(step, plan.steps));
+}
+
+/*
+ * dual_here — двойной формат в профиле; в потоке интерфейса.
+ *
+ * Заметки:
+ * - «Выкл» не требует холста: улучшенное вещание, включённое плагином, выключается и тогда, когда
+ *   стример удалил холст сам.
+ */
+Answer VerticalCanvas::dual_here(bool on)
+{
+	bool ready = gate() == vertical::Gate::Ready;
+
+	if (on && !ready) {
+		return failure(vertical::NOT_FOUND, "no vertical canvas");
+	}
+
+	std::string uuid = ready ? obs_canvas_get_uuid(canvas) : "";
+	vertical::DualFacts facts = dual_facts(uuid);
+
+	facts.on = on;
+
+	vertical::DualPlan plan = vertical::dual_plan(facts);
+	Answer answer = apply_dual(facts, plan);
+
+	tell_state();
+
+	return answer;
+}
+
+vertical::Gate VerticalCanvas::gate()
+{
+	vertical::CanvasFacts facts;
+
+	facts.found = canvas != nullptr;
+	facts.removed = canvas != nullptr && obs_canvas_removed(canvas);
+	facts.has_video = canvas != nullptr && obs_canvas_has_video(canvas);
+
+	return vertical::gate_of(facts);
+}
+
+/* state_here — `OverlayVerticalState` сейчас; в потоке интерфейса. */
+std::string VerticalCanvas::state_here()
+{
+	vertical::StateFacts facts;
+	bool ready = gate() == vertical::Gate::Ready;
+	std::string uuid = canvas != nullptr ? obs_canvas_get_uuid(canvas) : "";
+	obs_scene_t *scene = our_scene(canvas);
+
+	facts.ready = ready;
+	facts.on = ready && channel_is_ours(canvas);
+	facts.scene = scene != nullptr;
+	facts.dual_format = vertical::dual_word(dual_facts(uuid));
+	obs_scene_release(scene);
+
+	return vertical::state_data(facts);
+}
+
+} // namespace overlay

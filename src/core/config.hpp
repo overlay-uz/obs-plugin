@@ -28,9 +28,11 @@ struct Config {
 	std::string server = DEFAULT_SERVER;
 	MicTarget mic;
 	std::string token;
-	std::vector<dock::DockInfo> docks; // доки, которые сервер добавил к вшитым
-	std::vector<std::string> placed;   // доки, уже показанные по умолчанию один раз
-	bool cues = true;                  // свой переключатель сигналов дока
+	std::vector<dock::DockInfo> docks;      // доки, которые сервер добавил к вшитым
+	std::vector<std::string> placed;        // доки, уже показанные по умолчанию один раз
+	bool cues = true;                       // свой переключатель сигналов дока
+	std::string targets_secret;             // секрет установки для отпечатков целей, под DPAPI (base64)
+	std::vector<std::string> target_prints; // отпечатки целей мультистрима, разрешённые в окне
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */

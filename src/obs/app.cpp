@@ -76,6 +76,13 @@ void App::post_load()
 
 	meter.start(std::move(meter_options));
 	cues.start();
+
+	StreamsOptions streams_options;
+
+	streams_options.origin = origin;
+	streams_options.dock = dock;
+	streams_options.event = std::bind(&App::on_event, this, std::placeholders::_1, std::placeholders::_2);
+	streams.start(std::move(streams_options));
 }
 
 void App::unload()
@@ -244,6 +251,9 @@ void App::start_link(const std::string &token)
 	options.hello = [this] {
 		return hello();
 	};
+	options.greeted = [this] {
+		streams.after_hello();
+	};
 	options.offer = [this](long long session, const std::string &frame) {
 		return worker.offer(session, frame);
 	};
@@ -269,6 +279,8 @@ void App::start_link(const std::string &token)
 		}
 	};
 	options.revoked = [this] {
+		streams.revoked();
+
 		if (dock == nullptr) {
 			store.forget_pairing();
 
@@ -446,6 +458,7 @@ Answer App::run_own(const std::string &type, const std::string &data)
 		return setup_scene(ask, origin);
 	};
 	handlers.native = native_handlers();
+	streams.put_handlers(handlers);
 
 	OwnRequest request;
 
@@ -492,6 +505,8 @@ dock::DockHandlers App::native_handlers()
 void App::on_frontend_event(enum obs_frontend_event event, void *param)
 {
 	App *app = static_cast<App *>(param);
+
+	app->streams.on_frontend_event(event);
 
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
 		app->finished_loading();

@@ -5,6 +5,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "../core/config.hpp"
 
@@ -33,6 +34,9 @@ public:
 
 	/* forget_pairing — устройство отвязано: токена больше нет. */
 	void forget_pairing();
+
+	/* save_targets — печать секрета установки и разрешённые отпечатки целей мультистрима. */
+	void save_targets(const std::string &sealed_secret, const std::vector<std::string> &prints);
 
 	/* save_docks — правка того, что родной док помнит: запомненные доки, `placed`, `cues`. */
 	void save_docks(const std::function<void(Config &config)> &change);

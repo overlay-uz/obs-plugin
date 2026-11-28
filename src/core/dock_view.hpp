@@ -37,7 +37,7 @@ const size_t BUTTONS_LIMIT = 64;    // кнопок в элементе `buttons
 const size_t LINKS_LIMIT = 16;      // связей в элементе `status`
 const size_t WITH_LIMIT = 16;       // полей в `with` кнопки
 const size_t VIEW_DEPTH_LIMIT = 15; // вложенность вида; кадр с ним — на уровень глубже, до `DEPTH_LIMIT`
-const int DOCK_VERSION = 1;
+const int DOCK_VERSION = 2;         // 2 — плагин заводит два дока; сервер шлёт плагину 1 и пять прежних
 
 /* Kind — вид элемента, версия 1. */
 enum class Kind { Status, Alarm, Text, Buttons, Toggle, Number, Slider, List, Cards, Meter };

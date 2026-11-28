@@ -22,6 +22,7 @@
 #include "moves.hpp"
 #include "pairing.hpp"
 #include "store.hpp"
+#include "streams.hpp"
 #include "worker.hpp"
 
 namespace overlay {
@@ -74,6 +75,7 @@ private:
 		on_event(MOVED_EVENT, data.c_str());
 	}};
 	Cues cues;
+	Streams streams{store};
 	QPointer<DockPanel> dock;
 	NativeDocks native;
 	LatestSlot<dock::View> next_view; // вид, который ещё не нарисован: только самый новый

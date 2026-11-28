@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../core/backoff.hpp"
+#include "../core/hello_gate.hpp"
 #include "socket.hpp"
 
 namespace overlay {
@@ -24,6 +25,7 @@ struct LinkOptions {
 	std::string server;
 	std::string bearer;
 	std::function<std::string()> hello;
+	std::function<void()> greeted; // hello ушёл: можно говорить о себе (состояние целей и холста)
 	std::function<bool(long long session, const std::string &frame)> offer;
 	std::function<void()> ended;
 	std::function<std::vector<std::string>()> due;
@@ -71,6 +73,7 @@ private:
 	std::condition_variable wake;
 	std::atomic<bool> running{false};
 	std::deque<std::string> outgoing;
+	HelloGate gate; // кадры новой жизни ждут, пока уйдёт hello
 	bool open = false;
 	long long session = 0;
 	long long dropped = 0;

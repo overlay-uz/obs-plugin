@@ -4,6 +4,44 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.6.0
+
+- **Multistream.** Stream to YouTube and to your own RTMP(S) platform (Kick, VK, Telegram) as well, on the encoder
+  of your main stream: no second encode. Each platform added in the dashboard asks once in a window of the plugin,
+  with its host and the last four signs of the key, and goes out only after «Allow». The dock shows «Also live on:
+  …». Targets stop by themselves when the stream ends or fails, the profile or scene collection changes, or OBS
+  closes. Stream keys never reach the disk.
+- **Vertical canvas.** «Put the vertical into OBS» in the dashboard makes one 9:16 canvas «Overlay · Вертикаль»
+  with the overlay.uz pages and your camera and game from the scene that is on air; nothing hidden from the main
+  stream gets into it. It goes to YouTube as a second target, and to Twitch through Dual Format of enhanced
+  broadcasting, which the plugin turns on and back off only in the profile it changed.
+- **Two docks instead of seven.** «overlay.uz» holds everything you press on air — status, screens, actions, themes,
+  waiting donations, sound, FIREWALL and CS2, each only when it has something to do; «overlay.uz · Health» holds
+  what you glance at — pages, OBS sources, stream health, the camera, the mic and the totals, one line each while all
+  is well. The old Donations, Scene, Totals, FIREWALL and Sound docks are gone from the Docks menu.
+- **Whitelist edition 7**: the new own requests, within their limits.
+- **Licences.** Two files adapt code of obs-multi-rtmp and Aitum Vertical and are GPL-2.0-only, so the plugin as a
+  whole is GPL-2.0; see `THIRD-PARTY-NOTICES.txt`.
+
+### Русский
+
+- **Мультистрим.** Эфир идёт ещё и на YouTube и на свою RTMP(S)-площадку (Kick, VK, Telegram) на кодировщике
+  основного эфира — второй кодировки нет. Каждая площадка из панели один раз спрашивает в окне плагина, с её хостом
+  и последними четырьмя знаками ключа, и уходит только после «Разрешить». Док пишет «Идёт также на: …». Цели гаснут
+  сами, когда эфир кончается или падает, меняются профиль или коллекция сцен или закрывается OBS. Ключи трансляции
+  на диск не попадают.
+- **Вертикальный холст.** «Поставить вертикаль в OBS» в панели делает один холст 9:16 «Overlay · Вертикаль» со
+  страницами overlay.uz и вашими камерой и игрой из сцены, что идёт в эфир: спрятанное от основного эфира в него не
+  попадёт. На YouTube он уходит второй целью, в Twitch — двойным форматом улучшенного вещания, который плагин
+  включает и выключает только в том профиле, где менял его сам.
+- **Два дока вместо семи.** «overlay.uz» — всё, что нажимают в эфире: статус, экраны, действия, темы, ждущие
+  донаты, звук, FIREWALL и CS2, каждое только когда оно по делу; «overlay.uz · Здоровье» — то, на что поглядывают:
+  страницы, источники OBS, здоровье стрима, камера, микрофон и итоги, по строке, пока всё в порядке. Прежних доков
+  «Донаты», «Сцена», «Итоги», FIREWALL и «Звук» в меню «Док-панели» больше нет.
+- **Белый список, редакция 7**: новые свои запросы, в своих пределах.
+- **Лицензии.** Два файла взяты по образцу obs-multi-rtmp и Aitum Vertical и остаются GPL-2.0-only, поэтому плагин
+  целиком — GPL-2.0; см. `THIRD-PARTY-NOTICES.txt`.
+
 ## 0.5.2
 
 Small fixes after the first public release.

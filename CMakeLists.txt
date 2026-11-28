@@ -18,10 +18,10 @@ find_package(CURL REQUIRED)
 find_package(nlohmann_json REQUIRED)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE CURL::libcurl nlohmann_json::nlohmann_json)
 
-# Ожидание сокета связи (WSAPoll) — из Winsock; печать токена — DPAPI из Crypt32; windows.h (его тянет
-# curl.h) — без макросов min и max.
+# Ожидание сокета связи (WSAPoll) — из Winsock; печать токена — DPAPI из Crypt32; секрет установки — из
+# BCryptGenRandom; windows.h (его тянет curl.h) — без макросов min и max.
 if(OS_WINDOWS)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ws2_32 Crypt32)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ws2_32 Crypt32 Bcrypt)
   target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
@@ -36,6 +36,7 @@ target_sources(
   PRIVATE
     src/plugin-main.cpp
     src/core/backoff.cpp
+    src/core/call_ticket.cpp
     src/core/config.cpp
     src/core/cue_mix.cpp
     src/core/cue_monitor.cpp
@@ -53,18 +54,28 @@ target_sources(
     src/core/dock_time.cpp
     src/core/dock_view.cpp
     src/core/events.cpp
+    src/core/feed_walk.cpp
     src/core/frame.cpp
+    src/core/hello_gate.cpp
     src/core/level.cpp
     src/core/limits.cpp
     src/core/luma.cpp
+    src/core/multistream_plan.cpp
     src/core/overlay.cpp
     src/core/queue.cpp
     src/core/refusals.cpp
     src/core/setup.cpp
+    src/core/sha256.cpp
     src/core/socket_wait.cpp
+    src/core/stream_requests.cpp
+    src/core/stream_target.cpp
+    src/core/target_seal.cpp
     src/core/url.cpp
+    src/core/vertical.cpp
+    src/core/vertical_requests.cpp
     src/core/whitelist.cpp
     src/obs/app.cpp
+    src/obs/confirm_dialog.cpp
     src/obs/cues.cpp
     src/obs/dock.cpp
     src/obs/dock_elements.cpp
@@ -73,16 +84,26 @@ target_sources(
     src/obs/dock_native.cpp
     src/obs/dock_native_press.cpp
     src/obs/dock_panel.cpp
+    src/obs/dual_format.cpp
     src/obs/facts.cpp
     src/obs/link.cpp
     src/obs/meter.cpp
     src/obs/moves.cpp
+    src/obs/multistream.cpp
+    src/obs/multistream_confirm.cpp
+    src/obs/multistream_output.cpp
     src/obs/pairing.cpp
+    src/obs/program_facts.cpp
     src/obs/secret.cpp
     src/obs/setup_scene.cpp
     src/obs/shot.cpp
     src/obs/socket.cpp
     src/obs/store.cpp
+    src/obs/streams.cpp
+    src/obs/target_keys.cpp
+    src/obs/ui_call.cpp
+    src/obs/vertical_canvas.cpp
+    src/obs/vertical_scene.cpp
     src/obs/websocket.cpp
     src/obs/worker.cpp
 )

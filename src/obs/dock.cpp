@@ -64,6 +64,10 @@ DockPanel::DockPanel(QWidget *parent, DockActions given) : QWidget(parent), acti
 	link_line->hide();
 	layout->addWidget(link_line);
 
+	also_line = plain_label(this);
+	also_line->hide();
+	layout->addWidget(also_line);
+
 	QHBoxLayout *update_row = new QHBoxLayout();
 
 	update_line = plain_label(this);
@@ -350,6 +354,12 @@ void DockPanel::show_link(LinkState state)
 
 	link_line->setText(word(state == LinkState::Replaced ? "Link.Replaced" : "Link.Lost"));
 	link_line->setVisible(native_page == nullptr || pages->currentWidget() != native_page);
+}
+
+void DockPanel::show_also(const std::string &line)
+{
+	also_line->setText(word("Multistream.Also").arg(QString::fromStdString(line)));
+	also_line->setVisible(!line.empty());
 }
 
 void DockPanel::show_update(const Update *update)

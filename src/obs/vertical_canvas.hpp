@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+#pragma once
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+
+#include <obs.h>
+
+#include "../core/dispatch.hpp"
+#include "../core/vertical.hpp"
+#include "program_facts.hpp"
+
+namespace overlay {
+
+/* VerticalOptions — куда говорить о холсте и кого будить, когда его не стало. */
+struct VerticalOptions {
+	std::function<void(const char *type, const std::string &data)> event; // через фильтр событий к серверу
+	std::function<void()> lost;                                           // холст удалён: гасить его цели
+	AppOrigin origin;
+};
+
+/*
+ * VerticalCanvas — холст «Overlay · Вертикаль»: найти, поставить сцену, включить канал, двойной формат.
+ *
+ * Заметки:
+ * - Холст фронтенда сохраняет коллекция сцен OBS; плагин держит на него ссылку и отпускает её до
+ *   `ClearCanvases` (смена коллекции, выход), ничего не удаляя.
+ * - Всё идёт в потоке интерфейса: список холстов — вектор окна OBS.
+ * - Поиск и создание по образцу Aitum Vertical (`vertical-canvas.cpp`, GPL-2.0): имя одно, второй
+ *   холст с ним не создаётся никогда.
+ */
+class VerticalCanvas {
+public:
+	~VerticalCanvas();
+
+	/* start — запомнить, куда говорить; из потока интерфейса, до первого запроса. */
+	void start(VerticalOptions options);
+
+	/* find — найти наш холст по имени: загрузка, смена коллекции, `CANVAS_ADDED` и `…_REMOVED`. */
+	void find();
+
+	/*
+	 * program_changed — сцена эфира сменилась: входы вертикали видимы, только пока показаны в ней.
+	 *
+	 * Заметки:
+	 * - Её сигналы `item_add`, `item_remove` и `item_visible` и сигналы вложенных сцен будят то же самое:
+	 *   спрятанная в эфире камера прячется и в вертикали.
+	 */
+	void program_changed();
+
+	/* set_clearing — коллекция сцен снимается или OBS выходит: `Setup` и `DualFormat` отвечают 702. */
+	void set_clearing(bool on);
+
+	/* drop — отпустить свои ссылки: коллекция меняется или OBS выходит. */
+	void drop();
+
+	/*
+	 * video — видео холста для цели вертикали сейчас; холста нет — пусто. Только из потока интерфейса.
+	 *
+	 * Заметки:
+	 * - Не запоминается: `obs_reset_video` (смена частоты или размера в настройках) освобождает смеси
+	 *   холстов без события фронтенда.
+	 */
+	video_t *video();
+
+	/* setup — `OverlayVerticalSetup`: из потока запросов, работа — в потоке интерфейса. */
+	Answer setup(const vertical::Setup &setup);
+
+	/* dual_format — `OverlayVerticalDualFormat`. */
+	Answer dual_format(bool on);
+
+	/* tell_state — `OverlayVerticalState` серверу: после hello и на каждую смену. */
+	void tell_state();
+
+private:
+	Answer setup_here(const vertical::Setup &setup);
+	Answer dual_here(bool on);
+	vertical::Gate gate();
+	std::string state_here();
+	void queue_refresh();
+
+	VerticalOptions options;
+	std::mutex mutex;               // `last_state`: его читает поток связи после hello
+	obs_canvas_t *canvas = nullptr; // только поток интерфейса
+	std::string last_state;
+	std::vector<vertical::Feed> feeds; // входы последней настройки: их обрезка и место; только поток интерфейса
+	ProgramWatch program;
+	std::atomic<bool> clearing{true}; // до `FINISHED_LOADING` коллекции ещё нет
+	std::atomic<bool> queued{false};
+	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+};
+
+} // namespace overlay

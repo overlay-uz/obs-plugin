@@ -35,23 +35,38 @@ OVERLAY_TEST(LiveDockKeepsTheOldObsId)
 	CHECK(overlay::dock::obs_dock_id("donations") == "overlay-uz-donations");
 }
 
-OVERLAY_TEST(SevenDocksAreBuiltIn)
+OVERLAY_TEST(TwoDocksAreBuiltIn)
 {
 	const std::vector<DockInfo> &docks = overlay::dock::builtin_docks();
 
-	CHECK(docks.size() == 7);
+	CHECK(docks.size() == 2);
 	CHECK(docks[0].id == "live");
-	CHECK(docks[6].id == "sound");
-	CHECK(docks[3].show);
-	CHECK(!docks[4].show);
+	CHECK(docks[1].id == "health");
+	CHECK(docks[0].show);
+	CHECK(docks[1].show);
+}
+
+OVERLAY_TEST(RetiredDocksAreNeverRememberedFromAView)
+{
+	overlay::dock::View view = overlay::dock::parse_view(overlay::dock::testing::full_view()).view;
+
+	CHECK(overlay::dock::remember_docks({}, view).empty());
+}
+
+OVERLAY_TEST(RetiredDocksInAnOldConfigAreNotAdded)
+{
+	std::vector<DockInfo> docks = overlay::dock::known_docks({{"donations", "Донаты", true}, {"mic", "Mic", true}});
+
+	CHECK(docks.size() == 3);
+	CHECK(docks[2].id == "mic");
 }
 
 OVERLAY_TEST(RememberedDockFollowsTheBuiltIn)
 {
 	std::vector<DockInfo> docks = overlay::dock::known_docks({{"mic", "Mic", true}, {"live", "X", false}});
 
-	CHECK(docks.size() == 8);
-	CHECK(docks[7].id == "mic");
+	CHECK(docks.size() == 3);
+	CHECK(docks[2].id == "mic");
 	CHECK(docks[0].show);
 }
 
@@ -59,7 +74,7 @@ OVERLAY_TEST(KnownDocksStopAtTwelve)
 {
 	std::vector<DockInfo> remembered;
 
-	for (int i = 0; i < 9; i++) {
+	for (int i = 0; i < 14; i++) {
 		remembered.push_back({"extra-" + std::to_string(i), "", false});
 	}
 
@@ -68,7 +83,7 @@ OVERLAY_TEST(KnownDocksStopAtTwelve)
 
 OVERLAY_TEST(BadRememberedIdIsSkipped)
 {
-	CHECK(overlay::dock::known_docks({{"Bad Id", "", true}}).size() == 7);
+	CHECK(overlay::dock::known_docks({{"Bad Id", "", true}}).size() == 2);
 }
 
 OVERLAY_TEST(ViewTeachesNewDocksOnly)
@@ -86,13 +101,13 @@ OVERLAY_TEST(ViewTeachesNewDocksOnly)
 	CHECK(remembered[0].show);
 }
 
-OVERLAY_TEST(FirstRunShowsTheFourDefaultDocks)
+OVERLAY_TEST(FirstRunShowsBothDocks)
 {
 	overlay::dock::Placement placement = overlay::dock::plan_placement(first_run());
 
-	CHECK(placement.show.size() == 4);
+	CHECK(placement.show.size() == 2);
 	CHECK(placement.show[0] == "live");
-	CHECK(placement.placed.size() == 7);
+	CHECK(placement.placed.size() == 2);
 }
 
 OVERLAY_TEST(PlacedDockIsNeverMovedAgain)
@@ -104,7 +119,7 @@ OVERLAY_TEST(PlacedDockIsNeverMovedAgain)
 	overlay::dock::Placement placement = overlay::dock::plan_placement(input);
 
 	CHECK(placement.show.empty());
-	CHECK(placement.placed.size() == 7);
+	CHECK(placement.placed.size() == 2);
 }
 
 OVERLAY_TEST(DockRestoredByObsStaysWhereItIs)
@@ -117,8 +132,8 @@ OVERLAY_TEST(DockRestoredByObsStaysWhereItIs)
 
 	overlay::dock::Placement placement = overlay::dock::plan_placement(input);
 
-	CHECK(placement.show.size() == 3);
-	CHECK(placement.show[0] == "donations");
+	CHECK(placement.show.size() == 1);
+	CHECK(placement.show[0] == "health");
 }
 
 OVERLAY_TEST(RotatingDockIdsNeverGrowPastTwelve)
