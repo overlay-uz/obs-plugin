@@ -17,7 +17,7 @@ using nlohmann::json;
 
 const char *const TRANSFORM_EVENT = "SceneItemTransformChanged";
 const Clock::duration TRANSFORM_PERIOD = std::chrono::milliseconds(100);
-const Clock::duration MOVED_PERIOD = std::chrono::milliseconds(250); // сдвиг от libobs: не чаще 4 раз в секунду
+const Clock::duration MOVED_PERIOD = std::chrono::milliseconds(100); // сдвиг от libobs: 10 раз в секунду
 const Clock::duration FORGET_AFTER = std::chrono::seconds(2);        // простой элемента — его строка уходит
 const size_t ITEMS_LIMIT = 1024;
 

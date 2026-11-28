@@ -4,6 +4,26 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.5.2
+
+Small fixes after the first public release.
+
+- **Smooth camera frame.** The camera frame follows a camera you move in OBS smoothly again, without jerks.
+- **Hidden camera, hidden frame.** A camera you hide with the eye in OBS hides its frame too. «NO SIGNAL» shows only
+  when the camera is visible but sends no picture.
+- **Clearer installer.** When OBS is open, the installer says plainly: close OBS Studio, then press OK.
+- **Repository.** The repository now carries the Russian README and the release steps.
+
+### Русский
+
+Небольшие исправления после первого открытого выпуска.
+
+- **Плавная рамка камеры.** Рамка снова плавно, без рывков, едет за камерой, которую вы двигаете в OBS.
+- **Скрытая камера — скрытая рамка.** Камера, скрытая «глазом» в OBS, прячет и свою рамку. «NO SIGNAL» рамка пишет,
+  только когда камера видна, но картинки нет.
+- **Понятный установщик.** Если OBS открыт, установщик прямо просит закрыть OBS Studio и нажать «OK».
+- **Репозиторий.** В репозитории теперь есть README на русском и шаги выпуска.
+
 ## 0.5.1
 
 The first public release of the plugin for OBS Studio 32 and 33 on Windows x64.

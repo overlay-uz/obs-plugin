@@ -249,16 +249,17 @@ OVERLAY_TEST(AMoveCarriesOnlyItsSceneAndItem)
 	CHECK(json::parse(frames[0])["data"] == json({{"sceneName", "Game"}, {"sceneItemId", 1}}));
 }
 
-OVERLAY_TEST(ADragOfMovesGoesAtMostFourTimesASecondAndItsEndIsKept)
+OVERLAY_TEST(ADragOfMovesGoesTenTimesASecondAndItsEndIsKept)
 {
 	overlay::EventFilter filter(production());
 	overlay::Clock::time_point start = overlay::Clock::now();
 
 	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start).size() == 1);
-	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start + std::chrono::milliseconds(100)).empty());
-	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start + std::chrono::milliseconds(200)).empty());
-	CHECK(filter.due(start + std::chrono::milliseconds(249)).empty());
-	CHECK(filter.due(start + std::chrono::milliseconds(250)).size() == 1);
+	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start + std::chrono::milliseconds(50)).empty());
+	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start + std::chrono::milliseconds(80)).empty());
+	CHECK(filter.due(start + std::chrono::milliseconds(99)).empty());
+	CHECK(filter.due(start + std::chrono::milliseconds(100)).size() == 1);
+	CHECK(filter.take("OverlaySceneItemMoved", moved(1), start + std::chrono::milliseconds(200)).size() == 1);
 	CHECK(filter.due(start + std::chrono::milliseconds(900)).empty());
 }
 

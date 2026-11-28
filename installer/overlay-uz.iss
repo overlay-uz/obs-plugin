@@ -59,6 +59,10 @@ Source: "{#SourceDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recur
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[Messages]
+en.SetupAppRunningError=OBS Studio is open. Close OBS, then press OK to continue, or Cancel to exit.
+ru.SetupAppRunningError=OBS Studio открыт. Закройте OBS и нажмите «OK», чтобы продолжить, или «Отмена», чтобы выйти.
+
 [CustomMessages]
 en.CopyStays=An older copy of the plugin in the OBS folder could not be removed:%n%n%1%n%nClose OBS, delete this file by hand or run the installer as an administrator, then try again.
 ru.CopyStays=Не удалось убрать старую копию плагина из папки OBS:%n%n%1%n%nЗакройте OBS, удалите этот файл вручную или запустите установщик от имени администратора и попробуйте снова.
