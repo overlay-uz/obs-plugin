@@ -35,6 +35,9 @@ public:
 	/* forget_pairing — устройство отвязано: токена больше нет, флаги комнаты закрыты. */
 	void forget_pairing();
 
+	/* save_vertical_on — сервер включил или выключил вертикаль. */
+	void save_vertical_on(bool on);
+
 	/* save_room_flags — флаги комнаты от сервера. */
 	void save_room_flags(const RoomFlags &flags);
 

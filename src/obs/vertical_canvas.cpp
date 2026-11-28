@@ -142,7 +142,46 @@ void VerticalCanvas::find()
 
 	obs_canvas_release(old);
 	quiet_ours(options.origin);
+	refresh_wanted();
+}
+
+void VerticalCanvas::refresh_wanted()
+{
+	bool shown = options.wanted && options.wanted() && options.server_on && options.server_on();
+	obs_scene_t *scene = gate() != vertical::Gate::Missing ? our_scene(canvas) : nullptr;
+
+	heal();
+
+	if (scene != nullptr) {
+		obs_canvas_set_channel(canvas, 0, shown ? obs_scene_get_source(scene) : nullptr);
+	}
+
+	obs_scene_release(scene);
 	tell_state();
+}
+
+/*
+ * heal — холст нашёлся без видео: вернуть его той же копией основного видео 1080×1920, что ставит
+ * настройка; только поток интерфейса.
+ *
+ * Заметки:
+ * - Находка при `FINISHED_LOADING` лечит холст до любого старта эфира: и цели 9:16, и двойной формат
+ *   застают видео на месте. Перед стартом цели 9:16 лечение повторяется (`video`).
+ * - Настройка не передаёт своих параметров видео, кроме размера: хранить их незачем.
+ */
+void VerticalCanvas::heal()
+{
+	bool busy = options.busy && options.busy();
+	bool wanted = options.wanted && options.wanted();
+
+	if (!wanted || !vertical::heals_video(gate(), busy)) {
+		return;
+	}
+
+	bool healed = reset_video(canvas);
+
+	obs_log(healed ? LOG_INFO : LOG_WARNING, "the vertical canvas had no video: %s",
+		healed ? "reset it to 1080x1920" : "the reset failed");
 }
 
 void VerticalCanvas::program_changed()
@@ -216,6 +255,8 @@ void VerticalCanvas::drop()
 
 video_t *VerticalCanvas::video()
 {
+	heal();
+
 	return gate() == vertical::Gate::Ready ? obs_canvas_get_video(canvas) : nullptr;
 }
 
@@ -264,6 +305,7 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 			return failure(vertical::NOT_FOUND, "no vertical canvas");
 		}
 
+		options.save_on(false);
 		obs_canvas_set_channel(canvas, 0, nullptr);
 		tell_state();
 
@@ -290,7 +332,8 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 		find();
 	}
 
-	bool ready = canvas != nullptr && (step == vertical::CanvasStep::Use || reset_video(canvas));
+	bool wanted = options.wanted && options.wanted();
+	bool ready = canvas != nullptr && (step == vertical::CanvasStep::Use || !wanted || reset_video(canvas));
 	obs_scene_t *scene = ready ? build_scene(canvas, setup, plan) : nullptr;
 
 	release_plan(plan);
@@ -302,8 +345,13 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 	}
 
 	feeds = setup.feeds;
-	obs_canvas_set_channel(canvas, 0, obs_scene_get_source(scene));
+	options.save_on(true);
 	obs_scene_release(scene);
+	refresh_wanted();
+
+	if (options.ready) {
+		options.ready();
+	}
 	find();
 	program_changed();
 
@@ -352,6 +400,7 @@ VerticalCanvas::DualView VerticalCanvas::dual_view()
 	view.available = facts.has_multitrack_url && !uuid.empty();
 	view.on_air = facts.streaming;
 	view.own_enabled = facts.own && facts.enabled;
+	view.service_ok = facts.has_multitrack_url;
 
 	return view;
 }
@@ -375,8 +424,8 @@ std::string VerticalCanvas::state_here()
 	std::string uuid = canvas != nullptr ? obs_canvas_get_uuid(canvas) : "";
 	obs_scene_t *scene = our_scene(canvas);
 
-	facts.ready = ready;
-	facts.on = ready && channel_is_ours(canvas);
+	facts.ready = ready || gate() == vertical::Gate::NoVideo;
+	facts.on = facts.ready && options.server_on && options.server_on();
 	facts.scene = scene != nullptr;
 	facts.dual_format = vertical::dual_word(dual_facts(uuid));
 	obs_scene_release(scene);

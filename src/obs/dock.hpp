@@ -10,6 +10,7 @@
 
 #include "../core/overlay.hpp"
 #include "link.hpp"
+#include "streams_section.hpp"
 
 class QCefWidget;
 class QLabel;
@@ -70,11 +71,11 @@ public:
 	/* show_update — строка об обновлении; `nullptr` — убрать. */
 	void show_update(const Update *update);
 
-	/* show_targets — кнопка «Площадки…»: только в комнате с открытым `multistream`. */
+	/* show_targets — секция «Мультистрим и вертикаль»: только в комнате с открытым `multistream`. */
 	void show_targets(bool shown);
 
-	/* show_also — строка «Идёт также на: …» из разбора плагина; пусто — убрать. */
-	void show_also(const std::string &line);
+	/* show_streams — строки секции из выходов плагина; пусто — вне эфира. */
+	void show_streams(const std::vector<SectionLine> &lines);
 
 	/* shut — закрыть браузер, пока CEF жив: зовётся при выходе из OBS. */
 	void shut();
@@ -97,8 +98,7 @@ private:
 	std::string pair_url;
 	QLabel *link_line = nullptr;
 	QLabel *update_line = nullptr;
-	QLabel *also_line = nullptr;
-	QPushButton *targets_button = nullptr;
+	StreamsSection *streams = nullptr;
 	QPushButton *update_button = nullptr;
 	QStackedLayout *pages = nullptr;
 	QWidget *pair_page = nullptr;

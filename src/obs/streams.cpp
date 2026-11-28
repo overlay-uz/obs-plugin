@@ -12,6 +12,7 @@
 #include <obs-module.h>
 
 #include "../core/frame.hpp"
+#include "streams_words.hpp"
 #include "targets_window.hpp"
 #include "ui_call.hpp"
 
@@ -57,14 +58,8 @@ void Streams::start(StreamsOptions options)
 	multistream_options.changed = [this] {
 		tell_state();
 	};
-	multistream_options.also = [dock](const std::string &line) {
-		if (dock != nullptr) {
-			dock->post([dock, line] {
-				if (dock != nullptr) {
-					dock->show_also(line);
-				}
-			});
-		}
+	multistream_options.main = [this] {
+		return static_cast<local::MainKind>(main_kind.load());
 	};
 	multistream_options.vertical_video = [this] {
 		return vertical.video();
@@ -79,17 +74,36 @@ void Streams::start(StreamsOptions options)
 	vertical_options.lost = [this] {
 		multistream.stop_canvas(stream::Canvas::Vertical);
 	};
+	vertical_options.busy = [this] {
+		return multistream.going_on(stream::Canvas::Vertical);
+	};
+	vertical_options.wanted = [this] {
+		return wanted_now();
+	};
+	vertical_options.server_on = [this] {
+		return store.config().vertical_on;
+	};
+	vertical_options.save_on = [this](bool on) {
+		store.save_vertical_on(on);
+	};
+	vertical_options.ready = [this] {
+		canvas_ready();
+	};
 
 	multistream.start(std::move(multistream_options));
 	vertical.start(std::move(vertical_options));
 
 	QTimer *timer = new QTimer(static_cast<QWidget *>(obs_frontend_get_main_window()));
 
-	QObject::connect(timer, &QTimer::timeout, timer, [this] { multistream.tick(); });
+	QObject::connect(timer, &QTimer::timeout, timer, [this] {
+		multistream.tick();
+		sample_main();
+	});
 	std::chrono::milliseconds period =
 		std::chrono::duration_cast<std::chrono::milliseconds>(multistream::KBPS_PERIOD);
 
 	timer->start(static_cast<int>(period.count()));
+	detect_main();
 	take_room_flags(store.config().room_flags);
 }
 
@@ -145,24 +159,171 @@ void Streams::open_window()
 	actions.list = [this] {
 		return multistream.targets();
 	};
+	actions.rows = [this] {
+		return multistream.rows();
+	};
+	actions.on_air = [this] {
+		return multistream.on_air();
+	};
 	actions.save = [this](const std::string &id, const local::TargetForm &form) {
-		return multistream.save(id, form);
+		return save_target(id, form);
 	};
 	actions.remove = [this](const std::string &id) {
 		multistream.remove(id);
+		vertical.refresh_wanted();
+		tell_state();
+	};
+	actions.main = [this] {
+		return static_cast<local::MainKind>(main_kind.load());
+	};
+	actions.twitch_servers = [] {
+		return twitch_server_list();
 	};
 	actions.dual = [this] {
 		return dual_line();
 	};
 	actions.set_dual = [this](bool on) {
-		Answer answer = vertical.dual_format(on);
-
-		note_dual();
-
-		return answer.code == SUCCESS_CODE ? std::string() : std::string("Targets.DualRefused");
+		return set_dual(on);
 	};
 
+	detect_main();
 	open_targets_window(std::move(actions));
+}
+
+/* save_target — цель из окна; Twitch на общем кодировщике берёт только H.264. */
+std::string Streams::save_target(const std::string &id, const local::TargetForm &form)
+{
+	std::string codec = main_codec();
+
+	if (form.platform == stream::Platform::Twitch && !codec.empty() && !stream::codec_fits(form.platform, codec)) {
+		return "Targets.TwitchCodec";
+	}
+
+	std::string refusal = multistream.save(id, form);
+
+	vertical.refresh_wanted();
+	tell_state();
+
+	return refusal;
+}
+
+/*
+ * set_dual — флажок двойного формата: холст есть — сразу в профиль, нет — заказ.
+ *
+ * Заметки:
+ * - Заказ поднимает `verticalWanted`, сервер ставит вертикаль сам, и двойной формат включается, когда холст
+ *   готов (`canvas_ready`), всё ещё только вне эфира.
+ */
+std::string Streams::set_dual(bool on)
+{
+	VerticalCanvas::DualView view = vertical.dual_view();
+
+	if (on && !view.available && view.service_ok && !view.on_air) {
+		dual_asked = true;
+		tell_state();
+
+		return "";
+	}
+
+	dual_asked = false;
+
+	Answer answer = vertical.dual_format(on);
+
+	note_dual();
+	vertical.refresh_wanted();
+
+	return answer.code == SUCCESS_CODE ? std::string() : std::string("Targets.DualRefused");
+}
+
+/* canvas_ready — настройка поставила холст: заказанный двойной формат, вне эфира. */
+void Streams::canvas_ready()
+{
+	if (dual_asked && !obs_frontend_streaming_active()) {
+		dual_asked = false;
+		vertical.dual_format(true);
+		note_dual();
+	}
+}
+
+bool Streams::wanted_now()
+{
+	return local::canvas_wanted(multistream.targets(), own_dual || dual_asked);
+}
+
+/* detect_main — сервис основного эфира OBS; только поток интерфейса. */
+void Streams::detect_main()
+{
+	obs_service_t *service = obs_frontend_get_streaming_service();
+	local::ServiceFacts facts;
+
+	if (service != nullptr) {
+		obs_data_t *settings = obs_service_get_settings(service);
+
+		facts.id = obs_service_get_id(service);
+		facts.name = obs_data_get_string(settings, "service");
+		facts.server = obs_data_get_string(settings, "server");
+		obs_data_release(settings);
+	}
+
+	main_kind = static_cast<int>(local::main_kind_of(facts));
+}
+
+/* main_codec — кодек дорожки 0 основного выхода; выхода нет — пусто. */
+std::string Streams::main_codec()
+{
+	obs_output_t *output = obs_frontend_get_streaming_output();
+	obs_encoder_t *encoder = output != nullptr ? obs_output_get_video_encoder2(output, 0) : nullptr;
+	const char *codec = encoder != nullptr ? obs_encoder_get_codec(encoder) : nullptr;
+	std::string text = codec != nullptr ? codec : "";
+
+	obs_output_release(output);
+
+	return text;
+}
+
+/* sample_main — кбит/с и потерянные кадры основного эфира для секции, раз в 10 с. */
+void Streams::sample_main()
+{
+	obs_output_t *output = obs_frontend_get_streaming_output();
+	bool live = output != nullptr && obs_output_active(output);
+
+	if (live) {
+		int kbps = main_meter.sample(obs_output_get_total_bytes(output), Clock::now());
+		int total = obs_output_get_total_frames(output);
+		int dropped = obs_output_get_frames_dropped(output);
+
+		main_kbps = kbps >= 0 ? kbps : main_kbps.load();
+		main_dropped = total > 0 ? dropped * 1000 / total : 0;
+	} else {
+		main_meter = multistream::KbpsMeter();
+		main_kbps = -1;
+	}
+
+	obs_output_release(output);
+	tell_state();
+}
+
+/* show_section — строки секции дока словами плагина; в поток интерфейса. */
+void Streams::show_section(const local::StateInput &input)
+{
+	local::MainLine main;
+	QPointer<DockPanel> panel = dock;
+
+	main.name = main_name(input.main);
+	main.live = obs_frontend_streaming_active();
+	main.kbps = main_kbps;
+
+	std::vector<SectionLine> lines =
+		section_lines(local::section_rows(main, input.rows, input.dual_format), main_dropped);
+
+	if (panel != nullptr) {
+		panel->post([panel, lines] {
+			if (panel != nullptr) {
+				panel->show_streams(lines);
+				refresh_targets_window();
+			}
+		});
+	}
 }
 
 DualLine Streams::dual_line()
@@ -174,6 +335,8 @@ DualLine Streams::dual_line()
 	line.available = view.available;
 	line.on_air = view.on_air;
 	line.own_enabled = view.own_enabled;
+	line.service_ok = view.service_ok;
+	line.asked = dual_asked;
 	line.shown = dual_shown(flags_now(), view.own_enabled);
 
 	return line;
@@ -182,7 +345,10 @@ DualLine Streams::dual_line()
 /* note_dual — двойной формат сейчас, для события; профиль читается только в потоке интерфейса. */
 void Streams::note_dual()
 {
-	dual_on = vertical.dual_view().on;
+	VerticalCanvas::DualView view = vertical.dual_view();
+
+	dual_on = view.on;
+	own_dual = view.own_enabled;
 	tell_state();
 }
 
@@ -192,10 +358,14 @@ void Streams::tell_state()
 
 	input.rows = multistream.rows();
 	input.dual_format = dual_on;
+	input.main = static_cast<local::MainKind>(main_kind.load());
+	input.vertical_wanted = wanted_now();
 
 	if (send) {
 		send(stream::STATE_EVENT, local::state_data(input).c_str());
 	}
+
+	show_section(input);
 }
 
 void Streams::put_handlers(OwnHandlers &handlers)
@@ -221,6 +391,7 @@ void Streams::multistream_event(enum obs_frontend_event event)
 	std::optional<multistream::AirEvent> air = air_of(event);
 
 	if (air.has_value()) {
+		detect_main();
 		multistream.take_air(*air);
 	}
 
@@ -235,8 +406,13 @@ void Streams::multistream_event(enum obs_frontend_event event)
 
 	bool profile = event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED;
 
+	if (profile) {
+		detect_main();
+	}
+
 	if (profile || air.has_value()) {
 		note_dual();
+		vertical.refresh_wanted();
 	}
 }
 

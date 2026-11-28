@@ -108,3 +108,40 @@ OVERLAY_TEST(CanvasAndPlatformWordsAreTheWireWords)
 	CHECK(std::string(stream::platform_word(stream::Platform::YouTube)) == "youtube");
 	CHECK(std::string(stream::platform_word(stream::Platform::Custom)) == "custom");
 }
+
+OVERLAY_TEST(TwitchKeyStartsWithLiveAndHasOnlyKeySigns)
+{
+	CHECK(stream::is_twitch_key("live_123456789_AbCdEf0123"));
+	CHECK(!stream::is_twitch_key("live_"));
+	CHECK(!stream::is_twitch_key("abc_live_1"));
+	CHECK(!stream::is_twitch_key("live_12-34"));
+	CHECK(!stream::is_twitch_key("live_1 2"));
+}
+
+OVERLAY_TEST(TwitchServerIsAutoOrATwitchIngest)
+{
+	CHECK(stream::is_twitch_server("auto"));
+	CHECK(stream::is_twitch_server("rtmp://euc10.contribute.live-video.net/app/"));
+	CHECK(stream::is_twitch_server("rtmps://live.twitch.tv/app"));
+	CHECK(!stream::is_twitch_server("rtmp://evil.example/app"));
+	CHECK(!stream::is_twitch_server("rtmp://evillive-video.net/app"));
+	CHECK(!stream::is_twitch_server("https://euc10.contribute.live-video.net/app"));
+	CHECK(!stream::is_twitch_server(""));
+}
+
+OVERLAY_TEST(TwitchServerListPutsAutoFirstAndDropsStrangers)
+{
+	std::vector<stream::ServerItem> listed = {
+		{"Auto (Recommended)", "auto"},
+		{"Europe: Frankfurt", "rtmp://euc10.contribute.live-video.net/app/"},
+		{"Nowhere", "rtmp://evil.example/app"},
+		{"Europe: Frankfurt", "rtmp://euc10.contribute.live-video.net/app/"},
+	};
+
+	std::vector<stream::ServerItem> servers = stream::twitch_servers(listed);
+
+	CHECK(servers.size() == 2);
+	CHECK(servers[0].value == "auto" && servers[0].name.empty());
+	CHECK(servers[1].name == "Europe: Frankfurt");
+	CHECK(stream::twitch_servers({}).size() == 1);
+}

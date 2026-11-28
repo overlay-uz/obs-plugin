@@ -152,40 +152,6 @@ OVERLAY_TEST(KbpsMeterSamplesAtMostEveryTenSeconds)
 	CHECK(meter.sample(8000000, start + std::chrono::seconds(15)) == -1);
 }
 
-OVERLAY_TEST(AlsoLineJoinsNamesWithoutRepeats)
-{
-	multistream::Output youtube = {"YouTube", false, multistream::State::Live};
-	multistream::Output again = {"YouTube", false, multistream::State::Live};
-	multistream::Output nameless = {"", false, multistream::State::Live};
-
-	CHECK(multistream::also_line({youtube, again, nameless}) == "YouTube 16:9");
-	CHECK(multistream::also_line({}).empty());
-}
-
-OVERLAY_TEST(AlsoLineNamesEachLiveOutputWithItsCanvas)
-{
-	multistream::Output main_youtube = {"YouTube", false, multistream::State::Live};
-	multistream::Output vertical_youtube = {"YouTube", true, multistream::State::Live};
-	multistream::Output kick = {"live.example", false, multistream::State::Live};
-
-	std::string line = multistream::also_line({main_youtube, vertical_youtube, kick});
-
-	CHECK(line == "YouTube 16:9, YouTube 9:16, live.example 16:9");
-}
-
-OVERLAY_TEST(AlsoLineLeavesOutWhatIsNotSending)
-{
-	multistream::Output starting = {"YouTube", false, multistream::State::Starting};
-	multistream::Output reconnecting = {"live.example", false, multistream::State::Reconnecting};
-	multistream::Output stopped = {"YouTube", false, multistream::State::Stopped};
-	multistream::Output failed = {"vk.example", false, multistream::State::Failed};
-	multistream::Output vertical = {"YouTube", true, multistream::State::Live};
-
-	std::string line = multistream::also_line({starting, reconnecting, stopped, failed, vertical});
-
-	CHECK(line == "YouTube 9:16");
-}
-
 OVERLAY_TEST(TargetsStartOnlyFromStartedUntilStopping)
 {
 	CHECK(multistream::air_open_after(multistream::AirEvent::Started));

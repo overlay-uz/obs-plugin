@@ -59,6 +59,7 @@ target_sources(
     src/core/hello_gate.cpp
     src/core/level.cpp
     src/core/limits.cpp
+    src/core/local_main.cpp
     src/core/local_targets.cpp
     src/core/luma.cpp
     src/core/multistream_plan.cpp
@@ -84,6 +85,7 @@ target_sources(
     src/obs/dock_panel.cpp
     src/obs/dual_format.cpp
     src/obs/facts.cpp
+    src/obs/fold_arrow.cpp
     src/obs/link.cpp
     src/obs/meter.cpp
     src/obs/moves.cpp
@@ -98,6 +100,8 @@ target_sources(
     src/obs/socket.cpp
     src/obs/store.cpp
     src/obs/streams.cpp
+    src/obs/streams_section.cpp
+    src/obs/streams_words.cpp
     src/obs/targets_window.cpp
     src/obs/ui_call.cpp
     src/obs/vertical_canvas.cpp

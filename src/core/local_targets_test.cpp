@@ -228,9 +228,10 @@ OVERLAY_TEST(StateCarriesNoKeyAndNoUrl)
 
 OVERLAY_TEST(CleanStateDropsEveryFieldButItsOwn)
 {
-	std::string given = R"({"targets":[{"id":"t1","platform":"custom","label":"live.example","canvas":"main",)"
-			    R"("enabled":true,"state":"live","key":"SECRETKEY","url":"rtmp://live.example/app"}],)"
-			    R"("dualFormat":{"on":false,"key":"x"},"youtubeVerticalAlone":false,"url":"rtmp://x"})";
+	std::string given =
+		R"({"targets":[{"id":"t1","platform":"custom","label":"live.example","canvas":"main",)"
+		R"("enabled":true,"state":"live","key":"SECRETKEY","url":"rtmp://live.example/app"}],)"
+		R"("dualFormat":{"on":false,"key":"x"},"youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false,"url":"rtmp://x"})";
 
 	std::string cleaned = local::clean_state(given);
 
@@ -244,7 +245,7 @@ OVERLAY_TEST(CleanStateRefusesALabelThatIsNotAHost)
 {
 	std::string url_label = R"({"targets":[{"id":"t1","platform":"custom","label":"rtmp://live.example/app",)"
 				R"("canvas":"main","enabled":true,"state":"live"}],"dualFormat":{"on":false},)"
-				R"("youtubeVerticalAlone":false})";
+				R"("youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false})";
 
 	CHECK(local::clean_state(url_label).empty());
 	CHECK(local::clean_state("[]").empty());
@@ -261,51 +262,236 @@ OVERLAY_TEST(MainStreamStartsTheEnabledTargets)
 	CHECK(ids == std::vector<std::string>({"t1", "t3"}));
 }
 
-OVERLAY_TEST(EditOnAirRestartsOnlyAChangedTarget)
-{
-	local::StoredTarget before = youtube("t1", stream::Canvas::Main);
-	local::StoredTarget renamed = before;
-	local::StoredTarget rekeyed = before;
-	local::StoredTarget disabled = before;
-
-	renamed.name = "Другое";
-	rekeyed.sealed_key = "bmV3";
-	disabled.enabled = false;
-
-	local::Change rename = local::change_of(&before, &renamed, true);
-	local::Change rekey = local::change_of(&before, &rekeyed, true);
-	local::Change disable = local::change_of(&before, &disabled, true);
-	local::Change added = local::change_of(nullptr, &before, true);
-	local::Change removed = local::change_of(&before, nullptr, true);
-
-	CHECK(!rename.stop && !rename.start);
-	CHECK(rekey.stop && rekey.start);
-	CHECK(disable.stop && !disable.start);
-	CHECK(!added.stop && added.start);
-	CHECK(removed.stop && !removed.start);
-}
-
-OVERLAY_TEST(EditOffAirTouchesNoOutput)
-{
-	local::StoredTarget before = youtube("t1", stream::Canvas::Main);
-	local::StoredTarget after = before;
-
-	after.canvas = stream::Canvas::Vertical;
-
-	local::Change change = local::change_of(&before, &after, false);
-
-	CHECK(!change.stop && !change.start);
-}
-
 OVERLAY_TEST(CleanStateRefusesAForeignIdAndADotlessLabel)
 {
 	std::string foreign_id = R"({"targets":[{"id":"abcd1234","platform":"custom","label":"live.example",)"
 				 R"("canvas":"main","enabled":true,"state":"live"}],"dualFormat":{"on":false},)"
-				 R"("youtubeVerticalAlone":false})";
+				 R"("youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false})";
 	std::string dotless = R"({"targets":[{"id":"t1","platform":"custom","label":"secretkey1234",)"
 			      R"("canvas":"main","enabled":true,"state":"live"}],"dualFormat":{"on":false},)"
-			      R"("youtubeVerticalAlone":false})";
+			      R"("youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false})";
 
 	CHECK(local::clean_state(foreign_id).empty());
 	CHECK(local::clean_state(dotless).empty());
+}
+
+OVERLAY_TEST(MainKindFollowsTheObsService)
+{
+	local::ServiceFacts twitch = {"rtmp_common", "Twitch", ""};
+	local::ServiceFacts rtmps = {"rtmp_common", "YouTube - RTMPS", ""};
+	local::ServiceFacts hls = {"rtmp_common", "YouTube - HLS", ""};
+	local::ServiceFacts own_twitch = {"rtmp_custom", "", "rtmp://euc10.contribute.live-video.net/app"};
+	local::ServiceFacts own_youtube = {"rtmp_custom", "", "rtmps://a.rtmps.youtube.com:443/live2"};
+	local::ServiceFacts lookalike = {"rtmp_custom", "", "rtmps://ingest.live-video.net.evil.example/app"};
+
+	CHECK(local::main_kind_of(twitch) == local::MainKind::Twitch);
+	CHECK(local::main_kind_of(rtmps) == local::MainKind::YouTube);
+	CHECK(local::main_kind_of(hls) == local::MainKind::YouTube);
+	CHECK(local::main_kind_of(own_twitch) == local::MainKind::Twitch);
+	CHECK(local::main_kind_of(own_youtube) == local::MainKind::YouTube);
+	local::ServiceFacts glued = {"rtmp_custom", "", "rtmp://evillive-video.net/app"};
+
+	CHECK(local::main_kind_of(lookalike) == local::MainKind::Custom);
+	CHECK(local::main_kind_of(glued) == local::MainKind::Custom);
+	CHECK(local::main_kind_of(local::ServiceFacts()) == local::MainKind::Custom);
+}
+
+OVERLAY_TEST(WindowOffersEveryPlatformButTheMainOne)
+{
+	using Platforms = std::vector<stream::Platform>;
+
+	Platforms twitch_main = {stream::Platform::YouTube, stream::Platform::Custom};
+	Platforms youtube_main = {stream::Platform::Twitch, stream::Platform::Custom};
+	Platforms other_main = {stream::Platform::YouTube, stream::Platform::Twitch, stream::Platform::Custom};
+
+	CHECK(local::offered_platforms(local::MainKind::Twitch) == twitch_main);
+	CHECK(local::offered_platforms(local::MainKind::YouTube) == youtube_main);
+	CHECK(local::offered_platforms(local::MainKind::Custom) == other_main);
+}
+
+OVERLAY_TEST(TargetOnTheMainPlatformIsTheMainStream)
+{
+	local::StoredTarget horizontal = youtube("t1", stream::Canvas::Main);
+	local::StoredTarget vertical = youtube("t2", stream::Canvas::Vertical);
+	local::StoredTarget twitch = youtube("t3", stream::Canvas::Main);
+
+	twitch.platform = stream::Platform::Twitch;
+
+	CHECK(local::is_main_target(horizontal, local::MainKind::YouTube));
+	CHECK(!local::is_main_target(vertical, local::MainKind::YouTube));
+	CHECK(local::is_main_target(twitch, local::MainKind::Twitch));
+	CHECK(!local::is_main_target(twitch, local::MainKind::YouTube));
+	CHECK(!local::is_main_target(horizontal, local::MainKind::Custom));
+}
+
+OVERLAY_TEST(CanvasIsWantedOnlyForAnEnabledVerticalOrOurDualFormat)
+{
+	local::StoredTarget vertical = youtube("t1", stream::Canvas::Vertical);
+	local::StoredTarget off = vertical;
+
+	off.enabled = false;
+
+	CHECK(local::canvas_wanted({vertical}, false));
+	CHECK(!local::canvas_wanted({off, youtube("t2", stream::Canvas::Main)}, false));
+	CHECK(local::canvas_wanted({}, true));
+	CHECK(!local::canvas_wanted({}, false));
+}
+
+OVERLAY_TEST(TwitchTargetIsHorizontalWithATwitchKey)
+{
+	local::TargetForm form = form_of(stream::Platform::Twitch, "auto", "live_123456789_AbCdEf");
+	local::TargetForm vertical = form;
+	local::TargetForm foreign_key = form;
+
+	vertical.canvas = stream::Canvas::Vertical;
+	foreign_key.key = "abcd-efgh-ijkl-mnop";
+
+	CHECK(local::check_form(form, nullptr).empty());
+	CHECK(local::check_form(vertical, nullptr) == "Targets.TwitchVertical");
+	CHECK(local::check_form(foreign_key, nullptr) == "Targets.BadTwitchKey");
+}
+
+OVERLAY_TEST(TwitchTargetGoesToItsChosenServer)
+{
+	local::StoredTarget stored = youtube("t1", stream::Canvas::Main);
+
+	stored.platform = stream::Platform::Twitch;
+	stored.url = "rtmp://euc10.contribute.live-video.net/app/";
+
+	stream::Target target = local::target_of(stored, "live_1_a");
+
+	CHECK(target.url == "rtmp://euc10.contribute.live-video.net/app/");
+	CHECK(stream::shown_name(target) == "Twitch");
+	CHECK(stream::codec_fits(stream::Platform::Twitch, "h264"));
+	CHECK(!stream::codec_fits(stream::Platform::Twitch, "hevc"));
+}
+
+OVERLAY_TEST(StateNamesTheMainAndATwitchTarget)
+{
+	local::StateInput input;
+	local::StoredTarget twitch = youtube("t1", stream::Canvas::Main);
+
+	twitch.platform = stream::Platform::Twitch;
+	input.rows = {row_of(twitch, multistream::State::Live, 0)};
+	input.main = local::MainKind::YouTube;
+
+	std::string data = local::state_data(input);
+	json state = json::parse(data);
+
+	CHECK(state["main"] == "youtube");
+	CHECK(state["targets"][0]["platform"] == "twitch");
+	CHECK(state["targets"][0]["label"] == "Twitch");
+	CHECK(local::clean_state(data) == data);
+}
+
+OVERLAY_TEST(CleanStateRefusesAnUnknownMain)
+{
+	std::string state = R"({"targets":[],"dualFormat":{"on":false},"youtubeVerticalAlone":false,"main":"kick",)"
+			    R"("verticalWanted":false})";
+	std::string missing = R"({"targets":[],"dualFormat":{"on":false},"youtubeVerticalAlone":false})";
+
+	CHECK(local::clean_state(state).empty());
+	CHECK(local::clean_state(missing).empty());
+}
+
+OVERLAY_TEST(StoredTwitchTargetIsNeverVertical)
+{
+	local::StoredTarget twitch = youtube("t1", stream::Canvas::Vertical);
+
+	twitch.platform = stream::Platform::Twitch;
+
+	CHECK(local::read_targets({{"targets", local::targets_json({twitch})}}).empty());
+}
+
+OVERLAY_TEST(TargetOfTheMainStreamReadsOff)
+{
+	local::StoredTarget target = youtube("t1", stream::Canvas::Main);
+	local::Live live;
+
+	live.main_stream = true;
+
+	CHECK(std::string(local::wire_state(target, live)) == "off");
+}
+
+OVERLAY_TEST(StateSaysWhetherTheVerticalIsWanted)
+{
+	local::StateInput input;
+
+	input.vertical_wanted = true;
+
+	std::string data = local::state_data(input);
+
+	CHECK(json::parse(data)["verticalWanted"] == true);
+	CHECK(local::clean_state(data) == data);
+}
+
+OVERLAY_TEST(SectionShowsNothingOffAir)
+{
+	local::MainLine main = {"Twitch", false, 6000};
+
+	CHECK(local::section_rows(main, {row_of(youtube("t1", stream::Canvas::Main), multistream::State::Live, 0)},
+				  true)
+		      .empty());
+}
+
+OVERLAY_TEST(SectionListsTheMainThenWhatSendsOrFails)
+{
+	local::MainLine main = {"Twitch", true, 6000};
+	local::Row live = row_of(youtube("t1", stream::Canvas::Vertical), multistream::State::Live, 0);
+	local::Row failed = row_of(custom("t2"), multistream::State::Stopped, -2);
+	local::Row starting = row_of(youtube("t3", stream::Canvas::Main), multistream::State::Starting, 0);
+
+	live.live.kbps = 5900;
+
+	std::vector<local::SectionRow> rows = local::section_rows(main, {live, failed, starting}, true);
+
+	CHECK(rows.size() == 4);
+	CHECK(rows[0].main && rows[0].name == "Twitch" && rows[0].kbps == 6000);
+	CHECK(rows[1].name == "YouTube" && rows[1].vertical && rows[1].kbps == 5900 && !rows[1].trouble);
+	CHECK(rows[2].name == "live.example" && rows[2].trouble &&
+	      std::string(rows[2].code) == "OBS_OUTPUT_CONNECT_FAILED");
+	CHECK(rows[3].dual && rows[3].vertical);
+}
+
+OVERLAY_TEST(MbpsHasOneDecimal)
+{
+	CHECK(local::mbps_text(5900) == "5.9");
+	CHECK(local::mbps_text(6049) == "6.0");
+	CHECK(local::mbps_text(0) == "0.0");
+}
+
+OVERLAY_TEST(TwitchServerDefaultsToAutoAndIsChecked)
+{
+	local::StoredTarget twitch = youtube("t1", stream::Canvas::Main);
+	json list;
+
+	twitch.platform = stream::Platform::Twitch;
+	twitch.url = stream::TWITCH_AUTO;
+	list = local::targets_json({twitch});
+	list[0].erase("url");
+
+	std::vector<local::StoredTarget> read = local::read_targets({{"targets", list}});
+	local::TargetForm evil = form_of(stream::Platform::Twitch, "rtmp://evil.example/app", "live_1_a");
+
+	CHECK(read.size() == 1);
+	CHECK(read[0].url == stream::TWITCH_AUTO);
+	CHECK(local::check_form(evil, nullptr) == "Targets.BadServer");
+}
+
+OVERLAY_TEST(TwitchServerChangeNeedsTheKeyAgain)
+{
+	local::StoredTarget before = youtube("t1", stream::Canvas::Main);
+
+	before.platform = stream::Platform::Twitch;
+	before.url = stream::TWITCH_AUTO;
+
+	local::TargetForm moved = form_of(stream::Platform::Twitch, "rtmp://euc10.contribute.live-video.net/app/", "");
+
+	CHECK(local::check_form(moved, &before) == "Targets.BadTwitchKey");
+}
+
+OVERLAY_TEST(NoEditIsAcceptedWhileLive)
+{
+	CHECK(!local::edits_allowed(true));
+	CHECK(local::edits_allowed(false));
 }

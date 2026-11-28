@@ -3,6 +3,7 @@
 #include "local_targets.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 #include "frame.hpp"
 
@@ -30,6 +31,15 @@ const Coded CODES[] = {
 	{-7, "OBS_OUTPUT_NO_SPACE"}, {-8, "OBS_OUTPUT_ENCODE_ERROR"},   {-9, "OBS_OUTPUT_HDR_DISABLED"},
 };
 
+stream::Platform platform_of(const std::string &word)
+{
+	if (word == "custom") {
+		return stream::Platform::Custom;
+	}
+
+	return word == "twitch" ? stream::Platform::Twitch : stream::Platform::YouTube;
+}
+
 bool is_name(const std::string &name)
 {
 	bool printable = std::all_of(name.begin(), name.end(),
@@ -41,7 +51,7 @@ bool is_name(const std::string &name)
 /* is_label — подпись на проводе: «YouTube» или хост `[a-z0-9.-]`, и ничего больше. */
 bool is_label(const std::string &label)
 {
-	if (label == "YouTube") {
+	if (label == "YouTube" || label == "Twitch") {
 		return true;
 	}
 
@@ -82,10 +92,13 @@ StoredTarget read_target(const json &item)
 	StoredTarget target;
 
 	target.id = json_text(item, "id");
-	target.platform = json_text(item, "platform") == "custom" ? stream::Platform::Custom
-								  : stream::Platform::YouTube;
+	target.platform = platform_of(json_text(item, "platform"));
 	target.name = json_text(item, "name");
 	target.url = json_text(item, "url");
+
+	if (target.platform == stream::Platform::Twitch && target.url.empty()) {
+		target.url = stream::TWITCH_AUTO;
+	}
 	target.canvas = json_text(item, "canvas") == "vertical" ? stream::Canvas::Vertical : stream::Canvas::Main;
 	target.enabled = !item.contains("enabled") || !item["enabled"].is_boolean() || item["enabled"].get<bool>();
 	target.sealed_key = json_text(item, "key");
@@ -97,10 +110,12 @@ StoredTarget read_target(const json &item)
 /* is_whole — цель из файла годится: id, адрес своей площадки, печать ключа и подпись. */
 bool is_whole(const StoredTarget &target)
 {
-	bool url_fits = target.platform == stream::Platform::YouTube || stream::is_custom_url(target.url);
+	bool url_fits = target.platform == stream::Platform::YouTube || stream::is_custom_url(target.url) ||
+			(target.platform == stream::Platform::Twitch && stream::is_twitch_server(target.url));
+	bool twitch_main = target.platform != stream::Platform::Twitch || target.canvas == stream::Canvas::Main;
 
-	return stream::is_id(target.id) && url_fits && !target.sealed_key.empty() && is_name(target.name) &&
-	       target.hint.size() <= HINT_LENGTH;
+	return stream::is_id(target.id) && url_fits && twitch_main && !target.sealed_key.empty() &&
+	       is_name(target.name) && target.hint.size() <= HINT_LENGTH;
 }
 
 /* clean_row — строка цели только из своих полей; кривая — null. */
@@ -109,7 +124,8 @@ json clean_row(const json &given)
 	std::string platform = json_text(given, "platform");
 	std::string canvas = json_text(given, "canvas");
 	auto enabled = given.find("enabled");
-	bool known = is_target_id(json_text(given, "id")) && (platform == "youtube" || platform == "custom") &&
+	bool known = is_target_id(json_text(given, "id")) &&
+		     (platform == "youtube" || platform == "twitch" || platform == "custom") &&
 		     is_label(json_text(given, "label")) && (canvas == "main" || canvas == "vertical") &&
 		     enabled != given.end() && enabled->is_boolean() && is_wire_state(json_text(given, "state"));
 
@@ -137,6 +153,15 @@ json clean_row(const json &given)
 
 } // namespace
 
+bool canvas_wanted(const std::vector<StoredTarget> &targets, bool own_dual_format)
+{
+	bool vertical = std::any_of(targets.begin(), targets.end(), [](const StoredTarget &target) {
+		return target.enabled && target.canvas == stream::Canvas::Vertical;
+	});
+
+	return vertical || own_dual_format;
+}
+
 std::string check_form(const TargetForm &form, const StoredTarget *before)
 {
 	bool same_place = before != nullptr && before->platform == form.platform &&
@@ -151,6 +176,18 @@ std::string check_form(const TargetForm &form, const StoredTarget *before)
 	}
 
 	bool keep_key = same_place && form.key.empty();
+
+	if (form.platform == stream::Platform::Twitch && !stream::is_twitch_server(form.url)) {
+		return "Targets.BadServer";
+	}
+
+	if (form.platform == stream::Platform::Twitch && form.canvas == stream::Canvas::Vertical) {
+		return "Targets.TwitchVertical";
+	}
+
+	if (form.platform == stream::Platform::Twitch && !keep_key && !stream::is_twitch_key(form.key)) {
+		return "Targets.BadTwitchKey";
+	}
 
 	return keep_key || stream::is_key(form.key) ? "" : "Targets.BadKey";
 }
@@ -207,7 +244,7 @@ json targets_json(const std::vector<StoredTarget> &targets)
 			{"hint", target.hint},
 		};
 
-		if (target.platform == stream::Platform::Custom) {
+		if (target.platform != stream::Platform::YouTube) {
 			item["url"] = target.url;
 		}
 
@@ -258,29 +295,14 @@ std::vector<std::string> on_air_ids(const std::vector<StoredTarget> &targets)
 	return ids;
 }
 
-Change change_of(const StoredTarget *before, const StoredTarget *after, bool on_air)
+bool edits_allowed(bool on_air)
 {
-	Change change;
-
-	if (!on_air) {
-		return change;
-	}
-
-	bool was = before != nullptr && before->enabled;
-	bool will = after != nullptr && after->enabled;
-	bool differs = before == nullptr || after == nullptr || before->platform != after->platform ||
-		       before->url != after->url || before->canvas != after->canvas ||
-		       before->sealed_key != after->sealed_key;
-
-	change.stop = was && (!will || differs);
-	change.start = will && (!was || differs);
-
-	return change;
+	return !on_air;
 }
 
 const char *wire_state(const StoredTarget &target, const Live &live)
 {
-	if (!target.enabled) {
+	if (!target.enabled || live.main_stream) {
 		return "off";
 	}
 
@@ -347,6 +369,8 @@ std::string state_data(const StateInput &input)
 		{"targets", targets},
 		{"dualFormat", {{"on", input.dual_format}}},
 		{"youtubeVerticalAlone", youtube_vertical_alone(stored)},
+		{"main", main_word(input.main)},
+		{"verticalWanted", input.vertical_wanted},
 	};
 
 	return data.dump();
@@ -362,8 +386,12 @@ std::string clean_state(const std::string &data)
 		      list->size() <= stream::TARGETS_LIMIT && alone != given.end() && alone->is_boolean() &&
 		      dual != given.end() && dual->is_object();
 	auto dual_on = shaped ? dual->find("on") : given.end();
+	std::string main = shaped ? json_text(given, "main") : "";
+	bool main_known = main == "twitch" || main == "youtube" || main == "custom";
+	auto wanted = shaped ? given.find("verticalWanted") : given.end();
+	bool wanted_known = shaped && wanted != given.end() && wanted->is_boolean();
 
-	if (!shaped || dual_on == dual->end() || !dual_on->is_boolean()) {
+	if (!shaped || dual_on == dual->end() || !dual_on->is_boolean() || !main_known || !wanted_known) {
 		return "";
 	}
 
@@ -380,9 +408,8 @@ std::string clean_state(const std::string &data)
 	}
 
 	json kept = {
-		{"targets", targets},
-		{"dualFormat", {{"on", *dual_on}}},
-		{"youtubeVerticalAlone", *alone},
+		{"targets", targets}, {"dualFormat", {{"on", *dual_on}}}, {"youtubeVerticalAlone", *alone},
+		{"main", main},       {"verticalWanted", *wanted},
 	};
 
 	return kept.dump();

@@ -20,6 +20,11 @@ namespace overlay {
 struct VerticalOptions {
 	std::function<void(const char *type, const std::string &data)> event; // через фильтр событий к серверу
 	std::function<void()> lost;                                           // холст удалён: гасить его цели
+	std::function<bool()> busy;                                           // на холсте идёт наш выход
+	std::function<bool()> wanted;                                         // нужен ли холст (`local::canvas_wanted`)
+	std::function<bool()> server_on;                                      // сервер включил вертикаль
+	std::function<void(bool on)> save_on;                                 // запомнить слово сервера
+	std::function<void()> ready;                                          // настройка поставила холст
 	AppOrigin origin;
 };
 
@@ -55,6 +60,18 @@ public:
 	/* set_clearing — коллекция сцен снимается или OBS выходит: `Setup` и `DualFormat` отвечают 702. */
 	void set_clearing(bool on);
 
+	/*
+	 * refresh_wanted — холст по нужде: нужен — видео и сцена в канале (если сервер включил вертикаль), не нужен —
+	 * пустой канал; только поток интерфейса.
+	 *
+	 * Заметки:
+	 * - Снять видео холста OBS 32 и 33 не дают: `obs_canvas_clear_mix` внутренний, а `obs_canvas_reset_video`
+	 *   только пересоздаёт смесь. Видео остаётся до перезапуска, где лечение без нужды его не поднимет.
+	 * - `obs_canvas_reset_video` отказывает, пока идёт любой выход OBS (`obs_video_active`): холст без видео
+	 *   поднимается только вне эфира.
+	 */
+	void refresh_wanted();
+
 	/* drop — отпустить свои ссылки: коллекция меняется или OBS выходит. */
 	void drop();
 
@@ -64,6 +81,7 @@ public:
 	 * Заметки:
 	 * - Не запоминается: `obs_reset_video` (смена частоты или размера в настройках) освобождает смеси
 	 *   холстов без события фронтенда.
+	 * - Холст без видео (так он приходит из коллекции после перезапуска) сначала лечится (`heal`).
 	 */
 	video_t *video();
 
@@ -85,6 +103,7 @@ public:
 		bool available = false;
 		bool on_air = false;
 		bool own_enabled = false; // `EnableMultitrackVideo` включил плагин в этом профиле
+		bool service_ok = false;  // сервис основного эфира — с улучшенным вещанием (Twitch)
 	};
 
 	/* dual_view — двойной формат сейчас; только поток интерфейса. */
@@ -98,6 +117,7 @@ private:
 	vertical::Gate gate();
 	std::string state_here();
 	void queue_refresh();
+	void heal();
 
 	VerticalOptions options;
 	std::mutex mutex;               // `last_state`: его читает поток связи после hello

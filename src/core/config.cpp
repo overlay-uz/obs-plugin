@@ -166,6 +166,8 @@ ConfigRead parse_config(const std::string &text)
 	read.config.placed = read_placed(file);
 	read.config.cues = !file.contains("cues") || !file["cues"].is_boolean() || file["cues"].get<bool>();
 	read.config.targets = local::read_targets(file);
+	read.config.vertical_on = file.contains("verticalOn") && file["verticalOn"].is_boolean() &&
+				  file["verticalOn"].get<bool>();
 	read.config.room_flags = read_room_flags(file.contains("roomFlags") ? file["roomFlags"] : nlohmann::json());
 
 	return read;
@@ -194,6 +196,7 @@ std::string config_text(const std::string &old_text, const Config &config)
 	file.erase("targetPrints");
 	file["targets"] = local::targets_json(config.targets);
 	file["roomFlags"] = room_flags_json(config.room_flags);
+	file["verticalOn"] = config.vertical_on;
 
 	return file.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

@@ -170,6 +170,10 @@ std::vector<local::StoredTarget> Multistream::targets()
 /* start_stored — ключ из печати на миг старта; не открылся — цель `failed`. */
 void Multistream::start_stored(const local::StoredTarget &stored)
 {
+	if (local::is_main_target(stored, options.main())) {
+		return;
+	}
+
 	std::string key = unseal(stored.sealed_key);
 
 	if (!stream::is_key(key)) {
@@ -329,6 +333,15 @@ void Multistream::stop_all(bool now)
 	}
 }
 
+bool Multistream::going_on(stream::Canvas canvas)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	return std::any_of(running.begin(), running.end(), [canvas](const auto &entry) {
+		return entry.second->canvas == canvas && multistream::is_going(entry.second->state);
+	});
+}
+
 void Multistream::stop_canvas(stream::Canvas canvas)
 {
 	std::vector<std::unique_ptr<Running>> taken =
@@ -371,6 +384,7 @@ std::vector<local::Row> Multistream::rows()
 {
 	std::vector<local::Row> rows;
 	std::vector<local::StoredTarget> list = targets();
+	local::MainKind main = options.main();
 	std::lock_guard<std::mutex> lock(mutex);
 
 	for (const local::StoredTarget &target : list) {
@@ -384,6 +398,7 @@ std::vector<local::Row> Multistream::rows()
 		row.live.kbps = row.live.running && row.live.state == multistream::State::Live ? known->second->kbps
 											       : -1;
 		row.live.code = code != codes.end() ? code->second : 0;
+		row.live.main_stream = local::is_main_target(target, main);
 		rows.push_back(row);
 	}
 
@@ -466,26 +481,9 @@ void Multistream::forget_code(const std::string &id)
 	codes.erase(id);
 }
 
-/* tell — состояние сменилось: строка «Идёт также на» и событие серверу. */
+/* tell — состояние сменилось: секция дока и событие серверу. */
 void Multistream::tell()
 {
-	std::vector<multistream::Output> outputs;
-
-	{
-		std::lock_guard<std::mutex> lock(mutex);
-
-		for (auto &entry : running) {
-			multistream::Output output;
-
-			output.name = entry.second->name;
-			output.vertical = entry.second->canvas == stream::Canvas::Vertical;
-			output.state = entry.second->state;
-			outputs.push_back(output);
-		}
-	}
-
-	options.also(multistream::also_line(outputs));
-
 	if (options.changed) {
 		options.changed();
 	}

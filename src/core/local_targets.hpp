@@ -24,6 +24,25 @@ namespace overlay::local {
 
 const size_t NAME_LIMIT = 64; // подпись цели в окне
 
+/* MainKind — сервис основного эфира OBS: Twitch, YouTube (любой вид OBS) или иной. */
+enum class MainKind { Twitch, YouTube, Custom };
+
+/* main_word — `twitch`, `youtube` или `custom`, как на проводе. */
+const char *main_word(MainKind main);
+
+/* ServiceFacts — что OBS знает о сервисе основного эфира. */
+struct ServiceFacts {
+	std::string id;     // `rtmp_common`, `rtmp_custom`, `whip_custom`…
+	std::string name;   // имя сервиса из списка OBS: «Twitch», «YouTube - RTMPS»…
+	std::string server; // адрес сервера у своего
+};
+
+/* main_kind_of — вид основного эфира: по имени сервиса из списка OBS, у своего — по хосту адреса. */
+MainKind main_kind_of(const ServiceFacts &service);
+
+/* offered_platforms — площадки окна: всё, кроме площадки основного эфира. */
+std::vector<stream::Platform> offered_platforms(MainKind main);
+
 /* StoredTarget — цель в `config.json`: ключ запечатан, подсказка — его последние 4 знака. */
 struct StoredTarget {
 	std::string id;
@@ -45,6 +64,15 @@ struct TargetForm {
 	stream::Canvas canvas = stream::Canvas::Main;
 	bool enabled = true;
 };
+
+/*
+ * is_main_target — цель на той же площадке и холсте, что основной эфир: она не стартует, окно пишет «это ваш
+ * основной эфир».
+ *
+ * Заметки:
+ * - Вертикаль YouTube при основном YouTube стартует: YouTube ждёт её вторым ключом той же трансляции.
+ */
+bool is_main_target(const StoredTarget &target, MainKind main);
 
 /*
  * check_form — ключ слова отказа окна (`Targets.Bad*`) или пусто; `before` — правимая цель, у новой пусто.
@@ -78,23 +106,25 @@ stream::Target target_of(const StoredTarget &stored, const std::string &key);
  */
 bool youtube_vertical_alone(const std::vector<StoredTarget> &targets);
 
+/*
+ * canvas_wanted — нужен ли холст вертикали: включена цель 9:16 или двойной формат, что включил плагин.
+ *
+ * Заметки:
+ * - Холст и его видео поднимаются только тогда: стример без 9:16 не платит за второй рендер.
+ */
+bool canvas_wanted(const std::vector<StoredTarget> &targets, bool own_dual_format);
+
 /* on_air_ids — что стартует со стартом основного эфира, без слова сервера: включённые цели. */
 std::vector<std::string> on_air_ids(const std::vector<StoredTarget> &targets);
 
-/* Change — что сделать с выходом цели после правки в окне. */
-struct Change {
-	bool stop = false;
-	bool start = false;
-};
-
 /*
- * change_of — правка цели в эфире перезапускает только её: стоп, если она шла и стала другой, выключена
- * или удалена; старт, если она включена и новая или другая. Вне эфира — ничего.
+ * edits_allowed — можно ли менять цели в окне: только вне эфира.
  *
  * Заметки:
- * - Подпись не трогает выход: она только в окне.
+ * - Новый ключ или сервер в эфире роняет площадку (у YouTube новый ключ — бывает и другая трансляция), а новая
+ *   9:16 подняла бы холст и его браузеры посреди эфира, рывком для основного потока.
  */
-Change change_of(const StoredTarget *before, const StoredTarget *after, bool on_air);
+bool edits_allowed(bool on_air);
 
 /* Live — что OBS знает о цели: идёт ли её выход, его состояние и код `OBS_OUTPUT_*` последнего стопа. */
 struct Live {
@@ -102,6 +132,7 @@ struct Live {
 	multistream::State state = multistream::State::Stopped;
 	int code = 0;
 	int kbps = -1;
+	bool main_stream = false; // цель на площадке и холсте основного эфира: она не стартует
 };
 
 /*
@@ -123,12 +154,51 @@ struct Row {
 struct StateInput {
 	std::vector<Row> rows;
 	bool dual_format = false;
+	MainKind main = MainKind::Custom;
+	bool vertical_wanted = false; // нужен холст: цель 9:16 или двойной формат, включённый или заказанный
 };
 
-/* state_data — данные `OverlayMultistreamState` версии 2: цели, двойной формат, пара YouTube. */
+/*
+ * state_data — данные `OverlayMultistreamState` версии 2: цели, двойной формат, пара YouTube, вид основного
+ * эфира и `verticalWanted`.
+ *
+ * Заметки:
+ * - `verticalWanted` без холста — знак серверу поставить вертикаль самому (`OverlayVerticalSetup`).
+ */
 std::string state_data(const StateInput &input);
 
 /* clean_state — данные события только из своих полей нужного вида; кривые — пусто, событие не уходит. */
 std::string clean_state(const std::string &data);
+
+/* SectionRow — строка секции «Мультистрим и вертикаль»: что идёт, куда и как. */
+struct SectionRow {
+	std::string name;      // «YouTube», «Twitch» или хост
+	bool vertical = false; // 9:16
+	bool main = false;     // основной эфир OBS
+	bool dual = false;     // вертикаль Twitch двойным форматом
+	std::string state;     // `live`, `reconnecting`, `failed`
+	int kbps = -1;
+	const char *code = "";
+	bool trouble = false;
+};
+
+/* MainLine — основной эфир для секции: имя площадки, идёт ли, кбит/с. */
+struct MainLine {
+	std::string name;
+	bool live = false;
+	int kbps = -1;
+};
+
+/*
+ * section_rows — строки секции в эфире: основной первым, затем выходы, что шлют, переподключаются или упали,
+ * и вертикаль Twitch двойным форматом; вне эфира — пусто.
+ *
+ * Заметки:
+ * - Строки — из состояния выходов самого плагина: сервер не может спрятать, куда уходит видео.
+ */
+std::vector<SectionRow> section_rows(const MainLine &main, const std::vector<Row> &rows, bool dual_format);
+
+/* mbps_text — «5.9»: кбит/с в Мбит/с с одной цифрой после точки. */
+std::string mbps_text(int kbps);
 
 } // namespace overlay::local

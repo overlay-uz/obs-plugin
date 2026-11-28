@@ -334,3 +334,11 @@ OVERLAY_TEST(OnlyTheVerticalBrowsersHideFromTheMixer)
 	CHECK(!vertical::hidden_in_mixer("Overlay · Оверлей"));
 	CHECK(!vertical::hidden_in_mixer("Mic/Aux"));
 }
+
+OVERLAY_TEST(CanvasWithoutVideoGetsItBackWhenNothingRunsOnIt)
+{
+	CHECK(vertical::heals_video(vertical::Gate::NoVideo, false));
+	CHECK(!vertical::heals_video(vertical::Gate::NoVideo, true));
+	CHECK(!vertical::heals_video(vertical::Gate::Ready, false));
+	CHECK(!vertical::heals_video(vertical::Gate::Missing, false));
+}

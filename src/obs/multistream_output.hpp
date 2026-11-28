@@ -50,6 +50,12 @@ Output make_output(const stream::Target &target, const Encoders &encoders);
 /* release_borrowed — отпустить ссылки на дорожки основного выхода; `own` остаётся у `Output`. */
 void release_borrowed(Encoders &encoders);
 
+/*
+ * twitch_server_list — серверы Twitch из свойств сервиса `rtmp_common` самого OBS (его services.json и
+ * подборка приёма); «Авто» первым, а не прочёлся список — только «Авто».
+ */
+std::vector<stream::ServerItem> twitch_server_list();
+
 /* release_output — выход раньше сервиса, свой кодировщик последним. */
 void release_output(Output &output);
 

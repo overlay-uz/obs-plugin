@@ -14,6 +14,7 @@ namespace overlay {
 namespace {
 
 const char *const SERVICE_KIND = "rtmp_custom";
+const char *const COMMON_KIND = "rtmp_common";
 const char *const OUTPUT_KIND = "rtmp_output";
 
 /* track_videos — видео каждой дорожки выхода: так ищется дорожка нужного холста. */
@@ -82,15 +83,25 @@ void follow_profile(obs_output_t *output, config_t *profile)
 	obs_output_set_reconnect_settings(output, reconnect ? retries : 0, retry_sec);
 }
 
+/*
+ * service_of — частный сервис цели: своя площадка и YouTube — `rtmp_custom` с адресом, Twitch — `rtmp_common`
+ * «Twitch» с выбранным сервером, чтобы «Авто» OBS разрешил так же, как у основного эфира.
+ */
 obs_service_t *service_of(const stream::Target &target)
 {
 	obs_data_t *settings = obs_data_create();
+	bool twitch = target.platform == stream::Platform::Twitch;
+
+	if (twitch) {
+		obs_data_set_string(settings, "service", "Twitch");
+	}
 
 	obs_data_set_string(settings, "server", target.url.c_str());
 	obs_data_set_string(settings, "key", target.key.c_str());
 	obs_data_set_bool(settings, "use_auth", false);
 
-	obs_service_t *service = obs_service_create_private(SERVICE_KIND, "overlay-uz target", settings);
+	obs_service_t *service =
+		obs_service_create_private(twitch ? COMMON_KIND : SERVICE_KIND, "overlay-uz target", settings);
 
 	obs_data_release(settings);
 
@@ -172,6 +183,33 @@ void release_borrowed(Encoders &encoders)
 	obs_encoder_release(encoders.audio);
 	encoders.video = nullptr;
 	encoders.audio = nullptr;
+}
+
+std::vector<stream::ServerItem> twitch_server_list()
+{
+	std::vector<stream::ServerItem> listed;
+	obs_properties_t *properties = obs_get_service_properties(COMMON_KIND);
+	obs_property_t *service = properties != nullptr ? obs_properties_get(properties, "service") : nullptr;
+	obs_property_t *server = properties != nullptr ? obs_properties_get(properties, "server") : nullptr;
+	obs_data_t *settings = obs_data_create();
+
+	obs_data_set_string(settings, "service", "Twitch");
+
+	if (service != nullptr && server != nullptr) {
+		obs_property_modified(service, settings);
+
+		for (size_t i = 0; i < obs_property_list_item_count(server); i++) {
+			const char *name = obs_property_list_item_name(server, i);
+			const char *value = obs_property_list_item_string(server, i);
+
+			listed.push_back({name != nullptr ? name : "", value != nullptr ? value : ""});
+		}
+	}
+
+	obs_data_release(settings);
+	obs_properties_destroy(properties);
+
+	return stream::twitch_servers(listed);
 }
 
 void release_output(Output &output)

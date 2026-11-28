@@ -4,75 +4,72 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
-## 0.6.1
+## 0.6.2
 
-- **Platforms live in OBS.** Your multistream targets and their stream keys are now entered and kept only in the
-  plugin's own window «overlay.uz · Platforms» (the «Platforms…» button in the overlay.uz dock, or Tools →
-  «overlay.uz: platforms»), sealed for your Windows user on this PC. No key, address or confirmation passes through
-  overlay.uz any more; the dashboard only sees which platforms are live. If you set platforms up in the dashboard
-  with 0.6.0, they don't carry over: enter them once in this window. A YouTube stream's «default» and «Vertical»
-  keys are permanent, so copy them from YouTube Studio once.
-- **Only where it's switched on.** Multistream and Dual Format appear only for accounts where overlay.uz has turned
-  them on; until then the button and the menu item stay out of the way.
-- **Start and stop with the stream by themselves.** Enabled platforms start when OBS goes live and stop when it
-  stops, with no word from the server. Editing a platform while live restarts only that one.
-- **Twitch Dual Format** moved into the same window, with its cost line; it changes only while OBS is not live.
-- **YouTube vertical hint.** A 9:16 YouTube target without a 16:9 one shows a hint: YouTube shows the vertical only
-  together with a horizontal stream.
-- **Whitelist edition 8**: the multistream requests and the Dual Format request are gone.
+Everything since 0.5.2 (0.6.0 and 0.6.1 were not published).
 
-### Русский
-
-- **Площадки — в OBS.** Цели мультистрима и их ключи трансляции теперь вводятся и хранятся только в окне плагина
-  «overlay.uz · Площадки» (кнопка «Площадки…» в доке overlay.uz или «Сервис» → «overlay.uz: площадки»),
-  запечатанными для вашего пользователя Windows на этом ПК. Ни ключ, ни адрес, ни подтверждение больше не идут через
-  overlay.uz; панель видит только, какие площадки в эфире. Площадки, заведённые в панели с 0.6.0, сюда не переходят:
-  введите их один раз в этом окне. Ключи трансляции YouTube «default» и «Vertical» постоянные — их достаточно
-  один раз скопировать из Творческой студии.
-- **Только там, где включено.** Мультистрим и двойной формат видны только аккаунтам, где overlay.uz их включил; до
-  тех пор кнопка и пункт меню не мешают.
-- **Старт и стоп с эфиром — сами.** Включённые площадки стартуют, когда OBS выходит в эфир, и гаснут вместе с ним,
-  без слова сервера. Правка площадки в эфире перезапускает только её.
-- **Двойной формат Twitch** — в том же окне, со строкой о цене; меняется только вне эфира.
-- **Подсказка про вертикаль YouTube.** Вертикаль YouTube 9:16 без горизонтальной показывает подсказку: YouTube
-  показывает вертикаль только вместе с горизонтальной трансляцией.
-- **Белый список, редакция 8**: запросов мультистрима и двойного формата больше нет.
-
-## 0.6.0
-
-- **Multistream.** Stream to YouTube and to your own RTMP(S) platform (Kick, VK, Telegram) as well, on the encoder
-  of your main stream: no second encode. Each platform added in the dashboard asks once in a window of the plugin,
-  with its host and the last four signs of the key, and goes out only after «Allow». The dock shows «Also live on:
-  …». Targets stop by themselves when the stream ends or fails, the profile or scene collection changes, or OBS
-  closes. Stream keys never reach the disk.
-- **Vertical canvas.** «Put the vertical into OBS» in the dashboard makes one 9:16 canvas «Overlay · Вертикаль»
+- **Multistream from OBS.** Stream to YouTube and to your own RTMP(S) platform (Kick, VK, Telegram) as well, on the
+  encoder of your main stream: no second encode. Enter the platforms and their stream keys once in the plugin's
+  own window «overlay.uz · Platforms» («Settings…» in the «Multistream & Vertical» section of the overlay.uz dock, or
+  Tools → «overlay.uz: platforms»); the keys are sealed for your Windows user on this PC and never pass through overlay.uz, which only
+  sees which platforms are live. Enabled platforms start when OBS goes live and stop when it stops, by themselves;
+  while OBS is live the window only shows them: stop the stream to add or change a platform. If your main stream
+  goes to YouTube, Twitch is offered as a second platform, with the same server list as OBS's own Stream settings (Auto and the regions); it takes H.264 only, since it shares
+  the main encoder. A platform that is your main stream is shown greyed and never started twice.
+- **«Multistream & Vertical» section** at the top of the overlay.uz dock: while live, one line per output — the main
+  stream first, then each platform with its picture and measured bitrate, problems in the warning colour — and the
+  «Settings…» button under them. The plugin draws it from its own outputs, so the server can't hide where your video
+  goes. The section fold arrows are now small and flat.
+- **Vertical canvas.** Your first 9:16 platform or Dual Format makes one 9:16 canvas «Overlay · Вертикаль»
   with the overlay.uz pages and your camera and game from the scene that is on air; nothing hidden from the main
-  stream gets into it. It goes to YouTube as a second target, and to Twitch through Dual Format of enhanced
-  broadcasting, which the plugin turns on and back off only in the profile it changed.
+  stream gets into it. It goes to YouTube as a 9:16 platform in the same window (YouTube shows it only together
+  with the horizontal stream of the same broadcast: add its «default» key too; the window reminds you), and to
+  Twitch through Dual Format, a switch in the same window that changes only while OBS is not live. After an OBS
+  restart the canvas gets its video back by itself, so the 9:16 platform goes live with no dashboard action. The
+  canvas comes up only when you use 9:16 (a 9:16 platform or Dual Format), and the first one sets it up by itself
+  with no setup button; without them it costs nothing. Its two browser sources stay out of the Audio Mixer.
 - **Two docks instead of seven.** «overlay.uz» holds everything you press on air — status, screens, actions, themes,
   waiting donations, sound, FIREWALL and CS2, each only when it has something to do; «overlay.uz · Health» holds
   what you glance at — pages, OBS sources, stream health, the camera, the mic and the totals, one line each while all
   is well. The old Donations, Scene, Totals, FIREWALL and Sound docks are gone from the Docks menu.
-- **Whitelist edition 7**: the new own requests, within their limits.
+- **Only where it's switched on.** Multistream and Dual Format appear only for accounts where overlay.uz has turned
+  them on; until then the button and the menu item stay out of the way.
+- **Whitelist edition 8**, within its limits.
 - **Licences.** Two files adapt code of obs-multi-rtmp and Aitum Vertical and are GPL-2.0-only, so the plugin as a
   whole is GPL-2.0; see `THIRD-PARTY-NOTICES.txt`.
 
 ### Русский
 
-- **Мультистрим.** Эфир идёт ещё и на YouTube и на свою RTMP(S)-площадку (Kick, VK, Telegram) на кодировщике
-  основного эфира — второй кодировки нет. Каждая площадка из панели один раз спрашивает в окне плагина, с её хостом
-  и последними четырьмя знаками ключа, и уходит только после «Разрешить». Док пишет «Идёт также на: …». Цели гаснут
-  сами, когда эфир кончается или падает, меняются профиль или коллекция сцен или закрывается OBS. Ключи трансляции
-  на диск не попадают.
-- **Вертикальный холст.** «Поставить вертикаль в OBS» в панели делает один холст 9:16 «Overlay · Вертикаль» со
+Всё с 0.5.2 (0.6.0 и 0.6.1 не выходили).
+
+- **Мультистрим из OBS.** Эфир идёт ещё и на YouTube и на свою RTMP(S)-площадку (Kick, VK, Telegram) на кодировщике
+  основного эфира — второй кодировки нет. Площадки и их ключи трансляции вводятся один раз в окне плагина
+  «overlay.uz · Площадки» («Настройки…» в секции «Мультистрим и вертикаль» дока overlay.uz или «Сервис» →
+  «overlay.uz: площадки»); ключи
+  запечатаны для вашего пользователя Windows на этом ПК и не идут через overlay.uz, который видит только, какие
+  площадки в эфире. Включённые площадки сами стартуют, когда OBS выходит в эфир, и гаснут вместе с ним; во время
+  эфира окно только показывает их: чтобы добавить или изменить площадку, остановите эфир. Если основной эфир идёт
+  на YouTube, второй площадкой предлагается Twitch, со списком серверов как в настройках потока OBS («Авто» и регионы); он берёт только H.264, потому что кодировщик общий с основным. Площадка
+  основного эфира в окне серая и второй раз не стартует.
+- **Секция «Мультистрим и вертикаль»** вверху дока overlay.uz: в эфире — по строке на выход: основной первым, затем
+  каждая площадка с картинкой и измеренным битрейтом, беды — цветом предупреждения; под ними — кнопка «Настройки…».
+  Её рисует сам плагин из своих выходов, поэтому сервер не может спрятать, куда уходит видео. Стрелки сворачивания
+  секций теперь малые и плоские.
+- **Вертикальный холст.** Первая площадка 9:16 или двойной формат делает один холст 9:16 «Overlay · Вертикаль» со
   страницами overlay.uz и вашими камерой и игрой из сцены, что идёт в эфир: спрятанное от основного эфира в него не
-  попадёт. На YouTube он уходит второй целью, в Twitch — двойным форматом улучшенного вещания, который плагин
-  включает и выключает только в том профиле, где менял его сам.
+  попадёт. На YouTube он уходит площадкой 9:16 в том же окне (YouTube показывает его только вместе с горизонтальной
+  трансляцией той же трансляции: добавьте и её ключ «default», окно напомнит), в Twitch — двойным форматом, флажком в
+  том же окне, который меняется только вне эфира. После перезапуска OBS холст сам возвращает себе видео, и площадка
+  9:16 выходит в эфир без действий в панели. Холст поднимается, только когда 9:16 нужна (площадка 9:16 или двойной
+  формат), первая сама ставит его, без кнопки настройки; без них он ничего не стоит. Два его браузерных источника не
+  мешают в микшере звука.
 - **Два дока вместо семи.** «overlay.uz» — всё, что нажимают в эфире: статус, экраны, действия, темы, ждущие
   донаты, звук, FIREWALL и CS2, каждое только когда оно по делу; «overlay.uz · Здоровье» — то, на что поглядывают:
   страницы, источники OBS, здоровье стрима, камера, микрофон и итоги, по строке, пока всё в порядке. Прежних доков
   «Донаты», «Сцена», «Итоги», FIREWALL и «Звук» в меню «Док-панели» больше нет.
-- **Белый список, редакция 7**: новые свои запросы, в своих пределах.
+- **Только там, где включено.** Мультистрим и двойной формат видны только аккаунтам, где overlay.uz их включил; до
+  тех пор кнопка и пункт меню не мешают.
+- **Белый список, редакция 8**, в своих пределах.
 - **Лицензии.** Два файла взяты по образцу obs-multi-rtmp и Aitum Vertical и остаются GPL-2.0-only, поэтому плагин
   целиком — GPL-2.0; см. `THIRD-PARTY-NOTICES.txt`.
 

@@ -4,6 +4,8 @@
 
 #include "secret.hpp"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -33,6 +35,20 @@ QString word(const char *key)
 	return QString::fromUtf8(obs_module_text(key));
 }
 
+/* dual_note_key — строка под двойным форматом: эфир, холст ставится, цена или почему нельзя. */
+const char *dual_note_key(const DualLine &line)
+{
+	if (line.on_air) {
+		return "Targets.DualOnAir";
+	}
+
+	if (line.asked) {
+		return "Targets.DualSetting";
+	}
+
+	return line.available || line.service_ok ? "Targets.DualCost" : "Targets.DualUnavailable";
+}
+
 QLabel *note_of(QWidget *parent, const QString &text)
 {
 	QLabel *label = new QLabel(text, parent);
@@ -46,9 +62,7 @@ QLabel *note_of(QWidget *parent, const QString &text)
 /* target_line — строка цели в списке: площадка или хост, холст, подпись и `••••` с подсказкой. */
 QString target_line(const local::StoredTarget &target)
 {
-	QString place = target.platform == stream::Platform::YouTube
-				? QStringLiteral("YouTube")
-				: QString::fromStdString(stream::host_of(target.url));
+	QString place = QString::fromStdString(stream::shown_name(local::target_of(target, "")));
 	QString canvas = target.canvas == stream::Canvas::Vertical ? QStringLiteral("9:16") : QStringLiteral("16:9");
 	QString name = target.name.empty() ? QString() : QStringLiteral(" · ") + QString::fromStdString(target.name);
 
@@ -57,6 +71,7 @@ QString target_line(const local::StoredTarget &target)
 
 /* FormFields — поля окна правки цели. */
 struct FormFields {
+	QComboBox *server;
 	QComboBox *platform;
 	QLineEdit *name;
 	QLineEdit *url;
@@ -65,14 +80,73 @@ struct FormFields {
 	QCheckBox *enabled;
 };
 
-FormFields fields_of(QDialog *dialog, const local::StoredTarget *current)
+/* platform_label — площадка в списке окна правки. */
+QString platform_label(stream::Platform platform)
 {
-	FormFields fields = {new QComboBox(dialog), new QLineEdit(dialog),
-			     new QLineEdit(dialog), new QLineEdit(dialog),
-			     new QComboBox(dialog), new QCheckBox(word("Targets.Enabled"), dialog)};
+	switch (platform) {
+	case stream::Platform::YouTube:
+		return word("Targets.YouTube");
+	case stream::Platform::Twitch:
+		return word("Targets.Twitch");
+	case stream::Platform::Custom:
+		break;
+	}
 
-	fields.platform->addItem(word("Targets.YouTube"));
-	fields.platform->addItem(word("Targets.Custom"));
+	return word("Targets.Custom");
+}
+
+/* FormContext — что окно правки знает: правимая цель (у новой пусто) и основной эфир. */
+struct FormContext {
+	const local::StoredTarget *current;
+	local::MainKind main;
+	std::vector<stream::ServerItem> servers;
+};
+
+/* follow_platform — поля по площадке: адрес только у своей, у Twitch — только 16:9. */
+void follow_platform(const FormFields &fields)
+{
+	auto platform = static_cast<stream::Platform>(fields.platform->currentData().toInt());
+	bool twitch = platform == stream::Platform::Twitch;
+
+	fields.url->setEnabled(platform == stream::Platform::Custom);
+	fields.url->setVisible(!twitch);
+	fields.server->setVisible(twitch);
+
+	if (twitch) {
+		fields.canvas->setCurrentIndex(0);
+	}
+
+	fields.canvas->setEnabled(!twitch);
+}
+
+FormFields fields_of(QDialog *dialog, const FormContext &context)
+{
+	const local::StoredTarget *current = context.current;
+	std::vector<stream::Platform> platforms = local::offered_platforms(context.main);
+	bool listed = current == nullptr ||
+		      std::find(platforms.begin(), platforms.end(), current->platform) != platforms.end();
+	FormFields fields = {new QComboBox(dialog),
+			     new QComboBox(dialog),
+			     new QLineEdit(dialog),
+			     new QLineEdit(dialog),
+			     new QLineEdit(dialog),
+			     new QComboBox(dialog),
+			     new QCheckBox(word("Targets.Enabled"), dialog)};
+
+	if (!listed) {
+		platforms.insert(platforms.begin(), current->platform);
+	}
+
+	for (const stream::ServerItem &server : context.servers) {
+		QString name = server.name.empty() ? word("Targets.ServerAuto") : QString::fromStdString(server.name);
+
+		fields.server->addItem(name, QString::fromStdString(server.value));
+	}
+
+	for (stream::Platform platform : platforms) {
+		fields.platform->addItem(platform_label(platform), static_cast<int>(platform));
+	}
+
 	fields.canvas->addItem(word("Targets.Main"));
 	fields.canvas->addItem(word("Targets.Vertical"));
 	fields.key->setEchoMode(QLineEdit::Password);
@@ -80,33 +154,38 @@ FormFields fields_of(QDialog *dialog, const local::StoredTarget *current)
 	fields.enabled->setChecked(current == nullptr || current->enabled);
 
 	if (current != nullptr) {
-		fields.platform->setCurrentIndex(current->platform == stream::Platform::Custom ? 1 : 0);
+		fields.platform->setCurrentIndex(fields.platform->findData(static_cast<int>(current->platform)));
 		fields.name->setText(QString::fromStdString(current->name));
-		fields.url->setText(QString::fromStdString(current->url));
+		fields.url->setText(current->platform == stream::Platform::Custom ? QString::fromStdString(current->url)
+										  : QString());
+		fields.server->setCurrentIndex(
+			std::max(0, fields.server->findData(QString::fromStdString(current->url))));
 		fields.canvas->setCurrentIndex(current->canvas == stream::Canvas::Vertical ? 1 : 0);
 		fields.key->setPlaceholderText(
 			word("Targets.KeyKeep").arg(QString::fromUtf8(DOTS) + QString::fromStdString(current->hint)));
 	}
 
-	fields.url->setEnabled(fields.platform->currentIndex() == 1);
+	follow_platform(fields);
 	QObject::connect(fields.platform, &QComboBox::currentIndexChanged, fields.url,
-			 [url = fields.url](int index) { url->setEnabled(index == 1); });
+			 [fields](int) { follow_platform(fields); });
 
 	return fields;
 }
 
 /* ask_form — окно правки цели; ложь — стример отменил. */
-bool ask_form(QWidget *parent, const local::StoredTarget *current, local::TargetForm &form)
+bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &form)
 {
+	const local::StoredTarget *current = context.current;
 	QDialog dialog(parent);
 	QFormLayout *layout = new QFormLayout(&dialog);
-	FormFields fields = fields_of(&dialog, current);
+	FormFields fields = fields_of(&dialog, context);
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
 
 	dialog.setWindowTitle(current == nullptr ? word("Targets.Add") : word("Targets.Edit"));
 	layout->addRow(word("Targets.Platform"), fields.platform);
 	layout->addRow(word("Targets.Name"), fields.name);
 	layout->addRow(word("Targets.Url"), fields.url);
+	layout->addRow(word("Targets.Server"), fields.server);
 	layout->addRow(word("Targets.Key"), fields.key);
 	layout->addRow(word("Targets.Canvas"), fields.canvas);
 	layout->addRow(fields.enabled);
@@ -118,9 +197,12 @@ bool ask_form(QWidget *parent, const local::StoredTarget *current, local::Target
 		return false;
 	}
 
-	form.platform = fields.platform->currentIndex() == 1 ? stream::Platform::Custom : stream::Platform::YouTube;
+	form.platform = static_cast<stream::Platform>(fields.platform->currentData().toInt());
 	form.name = fields.name->text().trimmed().toStdString();
-	form.url = fields.url->text().trimmed().toStdString();
+	bool twitch = form.platform == stream::Platform::Twitch;
+
+	form.url = twitch ? fields.server->currentData().toString().toStdString()
+			  : fields.url->text().trimmed().toStdString();
 	QString key = fields.key->text().trimmed();
 
 	form.key = key.toStdString();
@@ -131,6 +213,25 @@ bool ask_form(QWidget *parent, const local::StoredTarget *current, local::Target
 	fields.key->clear();
 
 	return true;
+}
+
+/* live_line — жизнь цели в эфире: кбит/с, переподключение или отказ; вне эфира — пусто. */
+QString live_line(const local::Row &row, bool live)
+{
+	std::string state = local::wire_state(row.target, row.live);
+
+	if (!live || state == "off" || state == "waiting") {
+		return QString();
+	}
+
+	if (state == "live" && row.live.kbps >= 0) {
+		return QStringLiteral(" · ") +
+		       word("Streams.Mbps").arg(QString::fromStdString(local::mbps_text(row.live.kbps)));
+	}
+
+	const char *key = state == "reconnecting" ? "Streams.Reconnecting" : state == "failed" ? "Streams.Failed" : "";
+
+	return *key == '\0' ? QString() : QStringLiteral(" · ") + word(key);
 }
 
 /* form_of — цель как форма без ключа: правка только включателя ключ не трогает. */
@@ -174,6 +275,8 @@ private:
 	QCheckBox *dual = nullptr;
 	QLabel *dual_note = nullptr;
 	QLabel *hint = nullptr;
+	QLabel *locked = nullptr;
+	std::vector<QPushButton *> editors;
 	bool refreshing = false;
 };
 
@@ -190,6 +293,8 @@ void Window::build()
 
 	layout->addWidget(note_of(this, word("Targets.Intro")));
 	layout->addWidget(list, 1);
+	locked = note_of(this, word("Targets.Locked"));
+	layout->addWidget(locked);
 	add_buttons(layout);
 	layout->addWidget(hint);
 	layout->addWidget(dual);
@@ -211,6 +316,7 @@ void Window::add_buttons(QVBoxLayout *layout)
 	row->addWidget(add);
 	row->addWidget(change);
 	row->addWidget(remove);
+	editors = {add, change, remove};
 	row->addStretch(1);
 	layout->addLayout(row);
 
@@ -231,25 +337,44 @@ void Window::refresh()
 {
 	DualLine line = actions.dual();
 
+	bool live = actions.on_air();
+	std::vector<local::Row> rows = actions.rows();
+
 	refreshing = true;
-	shown = actions.list();
+	shown.clear();
 	list->clear();
+	locked->setVisible(live);
 
-	for (const local::StoredTarget &target : shown) {
-		QListWidgetItem *item = new QListWidgetItem(target_line(target), list);
+	for (QPushButton *button : editors) {
+		button->setEnabled(!live);
+	}
 
-		item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+	local::MainKind main = actions.main();
+
+	for (const local::Row &row : rows) {
+		const local::StoredTarget &target = row.target;
+		bool is_main = local::is_main_target(target, main);
+		QString text = target_line(target) +
+			       (is_main ? QStringLiteral(" · ") + word("Targets.IsMain") : QString()) +
+			       live_line(row, live);
+		QListWidgetItem *item = new QListWidgetItem(text, list);
+
+		shown.push_back(target);
+		item->setFlags(live ? (item->flags() & ~Qt::ItemIsUserCheckable)
+				    : (item->flags() | Qt::ItemIsUserCheckable));
 		item->setCheckState(target.enabled ? Qt::Checked : Qt::Unchecked);
+
+		if (is_main) {
+			item->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+		}
 	}
 
 	hint->setVisible(local::youtube_vertical_alone(shown));
 	dual->setVisible(line.shown);
 	dual_note->setVisible(line.shown);
-	dual->setChecked(line.on || line.own_enabled);
-	dual->setEnabled(!line.on_air && (line.available || line.own_enabled));
-	const char *note = line.available ? "Targets.DualCost" : "Targets.DualUnavailable";
-
-	dual_note->setText(word(line.on_air ? "Targets.DualOnAir" : note));
+	dual->setChecked(line.on || line.own_enabled || line.asked);
+	dual->setEnabled(!line.on_air && (line.available || line.own_enabled || line.service_ok));
+	dual_note->setText(word(dual_note_key(line)));
 	refreshing = false;
 }
 
@@ -260,7 +385,9 @@ void Window::edit(bool adding)
 	const local::StoredTarget *current = adding || !chosen ? nullptr : &shown[static_cast<size_t>(index)];
 	local::TargetForm form;
 
-	if ((!adding && current == nullptr) || !ask_form(this, current, form)) {
+	FormContext context = {current, actions.main(), actions.twitch_servers()};
+
+	if ((!adding && current == nullptr) || actions.on_air() || !ask_form(this, context, form)) {
 		return;
 	}
 
@@ -283,7 +410,7 @@ void Window::toggled(QListWidgetItem *item)
 {
 	int index = list->row(item);
 
-	if (refreshing || index < 0 || static_cast<size_t>(index) >= shown.size()) {
+	if (refreshing || index < 0 || static_cast<size_t>(index) >= shown.size() || actions.on_air()) {
 		return;
 	}
 
@@ -315,6 +442,15 @@ QPointer<Window> &opened()
 }
 
 } // namespace
+
+void refresh_targets_window()
+{
+	QPointer<Window> &window = opened();
+
+	if (window != nullptr) {
+		window->refresh();
+	}
+}
 
 void open_targets_window(TargetsActions actions)
 {

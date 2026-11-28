@@ -64,21 +64,13 @@ DockPanel::DockPanel(QWidget *parent, DockActions given) : QWidget(parent), acti
 	link_line->hide();
 	layout->addWidget(link_line);
 
-	QHBoxLayout *also_row = new QHBoxLayout();
-	targets_button = new QPushButton(word("Targets.Button"), this);
-	targets_button->hide();
-
-	also_line = plain_label(this);
-	also_line->hide();
-	also_row->addWidget(also_line, 1);
-	also_row->addWidget(targets_button);
-	layout->addLayout(also_row);
-
-	connect(targets_button, &QPushButton::clicked, this, [this] {
+	streams = new StreamsSection(this, [this] {
 		if (actions.targets) {
 			actions.targets();
 		}
 	});
+	streams->hide();
+	layout->addWidget(streams);
 
 	QHBoxLayout *update_row = new QHBoxLayout();
 
@@ -370,13 +362,12 @@ void DockPanel::show_link(LinkState state)
 
 void DockPanel::show_targets(bool shown)
 {
-	targets_button->setVisible(shown);
+	streams->setVisible(shown);
 }
 
-void DockPanel::show_also(const std::string &line)
+void DockPanel::show_streams(const std::vector<SectionLine> &lines)
 {
-	also_line->setText(word("Multistream.Also").arg(QString::fromStdString(line)));
-	also_line->setVisible(!line.empty());
+	streams->show_lines(lines);
 }
 
 void DockPanel::show_update(const Update *update)

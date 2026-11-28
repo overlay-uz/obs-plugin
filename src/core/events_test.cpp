@@ -280,7 +280,7 @@ OVERLAY_TEST(MultistreamStateLeavesWithItsFieldsOnly)
 	std::string data =
 		R"({"targets":[{"id":"t1","platform":"custom","label":"live.example","canvas":"main",)"
 		R"("enabled":true,"state":"failed","code":"OBS_OUTPUT_CONNECT_FAILED","key":"SECRET",)"
-		R"("url":"rtmp://live.example/app"}],"dualFormat":{"on":false},"youtubeVerticalAlone":false})";
+		R"("url":"rtmp://live.example/app"}],"dualFormat":{"on":false},"youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false})";
 
 	std::vector<std::string> frames = filter.take("OverlayMultistreamState", data, overlay::Clock::now());
 

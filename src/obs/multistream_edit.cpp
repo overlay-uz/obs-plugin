@@ -11,7 +11,7 @@
 namespace overlay {
 
 /*
- * save — цель из окна: проверка, печать ключа, запись и, в эфире, перезапуск только её.
+ * save — цель из окна: проверка, печать ключа и запись; в эфире окно только смотрит (`Targets.Locked`).
  *
  * Заметки:
  * - Открытый ключ живёт до печати DPAPI; в файл идёт печать и последние 4 знака.
@@ -23,6 +23,10 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 		std::find_if(list.begin(), list.end(), [&id](const local::StoredTarget &one) { return one.id == id; });
 	bool adding = known == list.end();
 	std::string refusal = local::check_form(form, adding ? nullptr : &*known);
+
+	if (!local::edits_allowed(on_air())) {
+		refusal = "Targets.Locked";
+	}
 
 	if (refusal.empty() && adding && list.size() >= stream::TARGETS_LIMIT) {
 		refusal = "Targets.TooMany";
@@ -58,7 +62,6 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 
 	store.save_targets(list);
 	forget_code(after.id);
-	apply(adding ? nullptr : &before, &after);
 
 	return "";
 }
@@ -69,7 +72,7 @@ void Multistream::remove(const std::string &id)
 	auto known =
 		std::find_if(list.begin(), list.end(), [&id](const local::StoredTarget &one) { return one.id == id; });
 
-	if (known == list.end()) {
+	if (known == list.end() || !local::edits_allowed(on_air())) {
 		return;
 	}
 
@@ -78,24 +81,15 @@ void Multistream::remove(const std::string &id)
 	list.erase(known);
 	store.save_targets(list);
 	forget_code(before.id);
-	apply(&before, nullptr);
 }
 
-/* apply — правка в эфире: стоп и старт только этой цели (`local::change_of`). */
-void Multistream::apply(const local::StoredTarget *before, const local::StoredTarget *after)
+} // namespace overlay
+
+namespace overlay {
+
+bool Multistream::on_air()
 {
-	bool on_air = air_open && !exiting && obs_frontend_streaming_active() && options.allowed();
-	local::Change change = local::change_of(before, after, on_air);
-
-	if (change.stop && before != nullptr) {
-		stop_one(before->id);
-	}
-
-	if (change.start && after != nullptr) {
-		start_stored(*after);
-	}
-
-	tell();
+	return air_open || obs_frontend_streaming_active();
 }
 
 } // namespace overlay

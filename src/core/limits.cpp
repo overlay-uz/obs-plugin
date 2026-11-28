@@ -25,7 +25,7 @@ struct PerMinute {
 
 const PerMinute PER_MINUTE[] = {
 	{"OverlaySetupScene", 6},    // каждое нажатие «Поставить в OBS» — два источника
-	{"OverlayVerticalSetup", 6}, // каждое нажатие «Поставить вертикаль»
+	{"OverlayVerticalSetup", 6}, // каждая постановка вертикали сервером
 };
 
 /* Window — окно счёта: отметки, предел и длина окна. */

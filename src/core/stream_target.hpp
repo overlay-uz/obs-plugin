@@ -19,13 +19,14 @@ namespace overlay::stream {
 
 const char *const STATE_EVENT = "OverlayMultistreamState";
 const char *const YOUTUBE_URL = "rtmps://a.rtmps.youtube.com:443/live2";
+const char *const TWITCH_AUTO = "auto"; // «Авто» в списке серверов Twitch самого OBS
 const size_t TARGETS_LIMIT = 8;
 const size_t KEY_LIMIT = 512;
 const size_t URL_LIMIT = 512;
 const size_t ID_LIMIT = 32;
 
 /* Platform — площадка цели. */
-enum class Platform { YouTube, Custom };
+enum class Platform { YouTube, Custom, Twitch };
 
 /* Canvas — холст, чью картинку несёт цель. */
 enum class Canvas { Main, Vertical };
@@ -41,6 +42,26 @@ struct Target {
 
 /* is_key — печатный ASCII без пробелов, от 1 до 512 байт. */
 bool is_key(const std::string &key);
+
+/* is_twitch_key — ключ Twitch: `live_` и знаки `[A-Za-z0-9_]`, как его выдаёт панель Twitch. */
+bool is_twitch_key(const std::string &key);
+
+/*
+ * is_twitch_server — сервер цели Twitch: `auto` или адрес приёма Twitch (`*.live-video.net`, `*.twitch.tv`).
+ *
+ * Заметки:
+ * - Выход Twitch — сервис `rtmp_common` OBS с этим сервером: «Авто» OBS разрешает так же, как у основного эфира.
+ */
+bool is_twitch_server(const std::string &server);
+
+/* ServerItem — строка списка серверов Twitch из свойств сервиса OBS: имя и значение. */
+struct ServerItem {
+	std::string name;
+	std::string value;
+};
+
+/* twitch_servers — список окна: «Авто» первым (имя пусто — его слово дают слова плагина), затем годные серверы OBS. */
+std::vector<ServerItem> twitch_servers(const std::vector<ServerItem> &listed);
 
 /* is_custom_url — адрес своей площадки по правилам выше. */
 bool is_custom_url(const std::string &url);

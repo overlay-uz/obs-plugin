@@ -21,10 +21,10 @@ namespace overlay {
 
 /* MultistreamOptions — кому сказать о перемене и где взять видео вертикали. */
 struct MultistreamOptions {
-	std::function<void()> changed;                     // из любого потока: состояние целей сменилось
-	std::function<void(const std::string &line)> also; // строка «Идёт также на: …»
-	std::function<video_t *()> vertical_video;         // из потока интерфейса; пусто — холста вертикали нет
-	std::function<bool()> allowed;                     // комната открыла `multistream`: иначе цели не стартуют
+	std::function<void()> changed;             // из любого потока: состояние целей сменилось
+	std::function<local::MainKind()> main;     // сервис основного эфира: цель на его площадке не стартует
+	std::function<video_t *()> vertical_video; // из потока интерфейса; пусто — холста вертикали нет
+	std::function<bool()> allowed;             // комната открыла `multistream`: иначе цели не стартуют
 };
 
 /*
@@ -34,8 +34,8 @@ struct MultistreamOptions {
  * Заметки:
  * - Ключ открывается из печати DPAPI только на миг старта и уходит в частный сервис OBS; на сервер идёт
  *   только состояние (`local::state_data`).
- * - Плагин гасит цели сам: конец эфира, смена профиля или коллекции, выход из OBS. Правка цели в эфире
- *   перезапускает только её.
+ * - Плагин гасит цели сам: конец эфира, смена профиля или коллекции, выход из OBS. В эфире цели не
+ *   меняются: окно только смотрит.
  * - Сигнал выхода зовётся из потока libobs: отпустить выход изнутри сигнала нельзя, поэтому это
  *   делает задача потока интерфейса, а замок не держится, пока зовётся libobs.
  */
@@ -65,6 +65,12 @@ public:
 	/* stop_all — погасить все цели; `now` — сразу и отпустить (выход из OBS). */
 	void stop_all(bool now);
 
+	/* on_air — идёт ли основной эфир: окно тогда только смотрит. */
+	bool on_air();
+
+	/* going_on — идёт ли наш выход на этом холсте. */
+	bool going_on(stream::Canvas canvas);
+
 	/* stop_canvas — погасить цели холста: холст вертикали удалён. */
 	void stop_canvas(stream::Canvas canvas);
 
@@ -93,7 +99,6 @@ private:
 	void start_stored(const local::StoredTarget &target);
 	multistream::Result start_one(const stream::Target &target);
 	void stop_one(const std::string &id);
-	void apply(const local::StoredTarget *before, const local::StoredTarget *after);
 	std::vector<std::unique_ptr<Running>> take(const std::function<bool(const Running &running)> &which);
 	void note_code(const std::string &id, int code);
 	void note_code_unless_known(const std::string &id, int code);

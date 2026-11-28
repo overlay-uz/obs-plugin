@@ -79,11 +79,70 @@ bool custom_url_fits(const std::string &url)
 	return clean && !host_of(url).empty();
 }
 
+/* ends_with_domain — хост — сам домен или его поддомен. */
+bool ends_with_domain(const std::string &host, const std::string &domain)
+{
+	if (host == domain) {
+		return true;
+	}
+
+	bool longer = host.size() > domain.size();
+
+	return longer && host.compare(host.size() - domain.size(), domain.size(), domain) == 0 &&
+	       host[host.size() - domain.size() - 1] == '.';
+}
+
 } // namespace
 
 bool is_key(const std::string &key)
 {
 	return key_fits(key);
+}
+
+bool is_twitch_key(const std::string &key)
+{
+	bool letters = std::all_of(key.begin(), key.end(), [](char symbol) {
+		return std::isalnum(static_cast<unsigned char>(symbol)) != 0 || symbol == '_';
+	});
+
+	return key_fits(key) && key.rfind("live_", 0) == 0 && key.size() > 5 && letters;
+}
+
+bool is_twitch_server(const std::string &server)
+{
+	if (server == TWITCH_AUTO) {
+		return true;
+	}
+
+	size_t start = server.find("://");
+	std::string scheme = start == std::string::npos ? "" : server.substr(0, start);
+	bool clean = std::all_of(server.begin(), server.end(), [](char symbol) {
+		return symbol > 0x20 && symbol < 0x7f && symbol != '@' && symbol != '\\' && symbol != '#';
+	});
+
+	if ((scheme != "rtmp" && scheme != "rtmps") || !clean || server.size() > URL_LIMIT) {
+		return false;
+	}
+
+	std::string host = host_of(server);
+
+	return ends_with_domain(host, "live-video.net") || ends_with_domain(host, "twitch.tv");
+}
+
+std::vector<ServerItem> twitch_servers(const std::vector<ServerItem> &listed)
+{
+	std::vector<ServerItem> servers = {{"", TWITCH_AUTO}};
+
+	for (const ServerItem &item : listed) {
+		bool repeated = std::any_of(servers.begin(), servers.end(),
+					    [&item](const ServerItem &known) { return known.value == item.value; });
+
+		if (!repeated && is_twitch_server(item.value)) {
+			servers.push_back(item);
+		}
+	}
+
+	return servers;
 }
 
 bool is_custom_url(const std::string &url)
@@ -136,16 +195,33 @@ const char *canvas_word(Canvas canvas)
 
 const char *platform_word(Platform platform)
 {
-	return platform == Platform::YouTube ? "youtube" : "custom";
+	switch (platform) {
+	case Platform::YouTube:
+		return "youtube";
+	case Platform::Twitch:
+		return "twitch";
+	case Platform::Custom:
+		break;
+	}
+
+	return "custom";
 }
 
 std::string shown_name(const Target &target)
 {
+	if (target.platform == Platform::Twitch) {
+		return "Twitch";
+	}
+
 	return target.platform == Platform::YouTube ? "YouTube" : host_of(target.url);
 }
 
 bool codec_fits(Platform platform, const std::string &codec)
 {
+	if (platform == Platform::Twitch) {
+		return codec == "h264";
+	}
+
 	const std::vector<std::string> &accepted = platform == Platform::YouTube ? YOUTUBE_CODECS : CUSTOM_CODECS;
 
 	return std::find(accepted.begin(), accepted.end(), codec) != accepted.end();

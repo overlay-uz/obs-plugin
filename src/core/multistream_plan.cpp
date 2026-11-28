@@ -136,24 +136,4 @@ int KbpsMeter::sample(uint64_t bytes, Clock::time_point now)
 	return static_cast<int>(kbps);
 }
 
-std::string also_line(const std::vector<Output> &outputs)
-{
-	std::vector<std::string> shown;
-	std::string line;
-
-	for (const Output &output : outputs) {
-		std::string name = output.name.empty() ? "" : output.name + (output.vertical ? " 9:16" : " 16:9");
-		bool sending = output.state == State::Live;
-
-		if (!sending || name.empty() || std::find(shown.begin(), shown.end(), name) != shown.end()) {
-			continue;
-		}
-
-		line += shown.empty() ? name : ", " + name;
-		shown.push_back(name);
-	}
-
-	return line;
-}
-
 } // namespace overlay::multistream

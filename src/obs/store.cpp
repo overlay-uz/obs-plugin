@@ -88,6 +88,14 @@ void Store::forget_pairing()
 	write();
 }
 
+void Store::save_vertical_on(bool on)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	current.vertical_on = on;
+	write();
+}
+
 void Store::save_room_flags(const RoomFlags &flags)
 {
 	std::lock_guard<std::mutex> lock(mutex);

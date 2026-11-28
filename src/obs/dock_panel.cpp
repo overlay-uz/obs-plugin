@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include "../core/dock_look.hpp"
+#include "fold_arrow.hpp"
 
 namespace overlay {
 
@@ -57,11 +58,8 @@ public:
 		QHBoxLayout *top = new QHBoxLayout();
 
 		arrow = new QToolButton(this);
-		arrow->setAutoRaise(true);
-		// Место нажатия — прежнее: меньше становится только сама стрелка.
-		arrow->setMinimumSize(arrow->sizeHint());
-		const int side = dock::fold_arrow_size(arrow->fontMetrics().height());
-		arrow->setIconSize(QSize(side, side));
+		// Место нажатия — прежнее: меньше становится только сама стрелка, своя, а не темы OBS.
+		style_fold_button(arrow);
 		title = plain_label(this);
 		title->setWordWrap(true);
 		// Класс темы `text-heading` в OBS — заголовок страницы (2,5 базы в Yami): только жирность.
@@ -148,7 +146,7 @@ private:
 		open = now_open;
 		body_box->setVisible(open);
 		summary->setVisible(!open);
-		arrow->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+		set_fold(arrow, open);
 	}
 
 	static void drop(Part &part, const std::string &element)

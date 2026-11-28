@@ -118,21 +118,4 @@ private:
 	Clock::time_point last_at;
 };
 
-/* Output — наш выход для строки «Идёт также на»: имя из разбора плагина, холст и состояние. */
-struct Output {
-	std::string name;
-	bool vertical = false;
-	State state = State::Starting;
-};
-
-/*
- * also_line — «YouTube 16:9, YouTube 9:16, live.example 16:9»: только выходы, что сейчас шлют (`live`),
- * каждый со своим холстом, без повторов, в порядке прихода.
- *
- * Заметки:
- * - Строка — из состояния выходов самого плагина, не из слов сервера: стример видит, куда уходит его
- *   видео. Цель, что стартует, переподключается или погашена, в ней не стоит.
- */
-std::string also_line(const std::vector<Output> &outputs);
-
 } // namespace overlay::multistream

@@ -237,7 +237,7 @@ std::string browser_settings(const setup::Source &source)
 	json settings = {
 		{"url", source.url}, {"is_local_file", false},       {"width", WIDTH},
 		{"height", HEIGHT},  {"fps_custom", false},          {"fps", FPS},
-		{"shutdown", false}, {"restart_when_active", false}, {"reroute_audio", source.audio},
+		{"shutdown", true},  {"restart_when_active", false}, {"reroute_audio", source.audio},
 	};
 
 	return settings.dump();
@@ -268,6 +268,11 @@ Gate gate_of(const CanvasFacts &facts)
 	}
 
 	return facts.has_video ? Gate::Ready : Gate::NoVideo;
+}
+
+bool heals_video(Gate gate, bool canvas_busy)
+{
+	return gate == Gate::NoVideo && !canvas_busy;
 }
 
 CanvasStep canvas_step(Gate gate, bool streaming)

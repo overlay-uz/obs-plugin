@@ -66,6 +66,14 @@ private:
 	void tell_state();
 	void note_dual();
 	RoomFlags flags_now();
+	std::string save_target(const std::string &id, const local::TargetForm &form);
+	std::string set_dual(bool on);
+	void canvas_ready();
+	bool wanted_now();
+	void detect_main();
+	std::string main_codec();
+	void sample_main();
+	void show_section(const local::StateInput &input);
 	void add_tools_item();
 	DualLine dual_line();
 	void vertical_event(enum obs_frontend_event event);
@@ -78,6 +86,12 @@ private:
 	std::atomic<bool> multistream_open{false}; // флаг комнаты `multistream`, из `config.json` и от сервера
 	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`
 	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем
+	std::atomic<int> main_kind{static_cast<int>(local::MainKind::Custom)}; // сервис основного эфира
+	std::atomic<bool> own_dual{false};   // двойной формат включил плагин в этом профиле
+	std::atomic<bool> dual_asked{false}; // двойной формат заказан, холста ещё нет
+	std::atomic<int> main_kbps{-1};      // кбит/с основного эфира для секции
+	std::atomic<int> main_dropped{0};    // потерянные кадры основного эфира, в десятых процента
+	multistream::KbpsMeter main_meter;   // только поток интерфейса
 	std::atomic<bool> dual_on{false}; // двойной формат из профиля: читается в потоке интерфейса, шлётся из любого
 };
 
