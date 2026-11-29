@@ -82,6 +82,14 @@ bool is_main_target(const StoredTarget &target, MainKind main);
  */
 std::string check_form(const TargetForm &form, const StoredTarget *before);
 
+/*
+ * stored_url — адрес цели к записи из проверенной формы: свой у Twitch и своего RTMP, у YouTube пусто.
+ *
+ * Заметки:
+ * - Сервер Twitch хранится как выбран (`auto` или адрес приёма): без него цель не стартует и не включается.
+ */
+std::string stored_url(const TargetForm &form);
+
 /* hint_of — подсказка ключа: последние 4 знака; у ключа короче 12 знаков подсказки нет, он почти весь в ней. */
 std::string hint_of(const std::string &key);
 

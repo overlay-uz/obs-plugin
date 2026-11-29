@@ -4,6 +4,26 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.6.6
+
+What changed since 0.6.5.
+
+- **Twitch keeps its server.** A Twitch target saved in «Multistream & Vertical» now keeps the server you chose,
+  «Auto» or a Twitch ingest: it starts and turns on right away, without restarting OBS.
+- **A clearer uninstall.** The question about removing the plugin's settings names their folder; if the folder is not
+  found, the uninstaller says where the settings usually live. Both remind that the link to your account is removed
+  with «Unlink» in the dashboard (Connections → OBS).
+
+### Русский
+
+Что изменилось с 0.6.5.
+
+- **Twitch помнит свой сервер.** Цель Twitch, сохранённая в окне «Мультистрим и вертикаль», теперь хранит выбранный
+  сервер — «Авто» или сервер приёма Twitch: она стартует и включается сразу, без перезапуска OBS.
+- **Понятнее удаление.** Вопрос об удалении настроек плагина называет их папку; если папки нет, программа удаления
+  пишет, где настройки обычно лежат. Оба окна напоминают, что привязка к аккаунту снимается кнопкой «Отвязать» в
+  панели (Подключения → OBS).
+
 ## 0.6.5
 
 What changed since 0.6.4.

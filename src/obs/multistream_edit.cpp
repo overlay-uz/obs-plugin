@@ -48,7 +48,7 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 	after.id = adding ? local::new_id(list) : id;
 	after.platform = form.platform;
 	after.name = form.name;
-	after.url = form.platform == stream::Platform::Custom ? form.url : "";
+	after.url = local::stored_url(form);
 	after.canvas = form.canvas;
 	after.enabled = form.enabled;
 	after.sealed_key = sealed.empty() ? before.sealed_key : sealed;

@@ -67,8 +67,10 @@ ru.SetupAppRunningError=OBS Studio открыт. Закройте OBS и наж�
 
 [CustomMessages]
 en.CopyStays=An older copy of the plugin in the OBS folder could not be removed:%n%n%1%n%nClose OBS, delete this file by hand or run the installer as an administrator, then try again.
-en.RemoveSettings=Also remove the plugin's settings: the link to overlay.uz and the sealed platform keys?
-ru.RemoveSettings=Удалить и настройки плагина: привязку к overlay.uz и зашифрованные ключи площадок?
+en.RemoveSettings=Also remove the plugin's settings: the link to overlay.uz and the sealed platform keys?%n%nFolder: %1%n%nThe link to your account is removed with «Unlink» in the dashboard (Connections → OBS).
+en.SettingsNotFound=The plugin's settings (the link to overlay.uz and the sealed platform keys) were not found for this Windows user. They usually live in:%n%n%1%n%nof the user who runs OBS, or in the config folder of a portable OBS. Delete that folder by hand if you want them gone.%n%nThe link to your account is removed with «Unlink» in the dashboard (Connections → OBS).
+ru.RemoveSettings=Удалить и настройки плагина: привязку к overlay.uz и зашифрованные ключи площадок?%n%nПапка: %1%n%nПривязка к аккаунту снимается кнопкой «Отвязать» в панели (Подключения → OBS).
+ru.SettingsNotFound=Настройки плагина (привязка к overlay.uz и зашифрованные ключи площадок) для этого пользователя Windows не найдены. Обычно они лежат в папке:%n%n%1%n%nтого пользователя, под которым работает OBS, или в папке config переносной OBS. Если хотите их убрать, удалите эту папку вручную.%n%nПривязка к аккаунту снимается кнопкой «Отвязать» в панели (Подключения → OBS).
 ru.CopyStays=Не удалось убрать старую копию плагина из папки OBS:%n%n%1%n%nЗакройте OBS, удалите этот файл вручную или запустите установщик от имени администратора и попробуйте снова.
 
 [UninstallDelete]
@@ -166,9 +168,15 @@ begin
 
   Settings := SettingsDir();
 
-  if UninstallSilent() or not DirExists(Settings) then
+  if UninstallSilent() then
     exit;
 
-  if MsgBox(CustomMessage('RemoveSettings'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  if not DirExists(Settings) then
+  begin
+    MsgBox(FmtMessage(CustomMessage('SettingsNotFound'), ['%APPDATA%\obs-studio\plugin_config\{#MyAppId}']), mbInformation, MB_OK);
+    exit;
+  end;
+
+  if MsgBox(FmtMessage(CustomMessage('RemoveSettings'), [Settings]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     DelTree(Settings, True, True, True);
 end;

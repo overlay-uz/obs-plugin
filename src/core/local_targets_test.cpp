@@ -495,3 +495,69 @@ OVERLAY_TEST(NoEditIsAcceptedWhileLive)
 	CHECK(!local::edits_allowed(true));
 	CHECK(local::edits_allowed(false));
 }
+
+namespace {
+
+const char *const TWITCH_KEY = "live_123456789_AbCdEf0123";
+const char *const TWITCH_INGEST = "rtmp://euc10.contribute.live-video.net/app/";
+
+/* saved — цель, как её пишет окно: адрес из `stored_url`, ключ уже запечатан. */
+local::StoredTarget saved(const local::TargetForm &form)
+{
+	local::StoredTarget target;
+
+	target.id = "t1";
+	target.platform = form.platform;
+	target.name = form.name;
+	target.url = local::stored_url(form);
+	target.sealed_key = "sealed";
+
+	return target;
+}
+
+/* toggled — форма включателя, как её собирает окно: цель без ключа. */
+local::TargetForm toggled(const local::StoredTarget &target)
+{
+	local::TargetForm form;
+
+	form.platform = target.platform;
+	form.name = target.name;
+	form.url = target.url;
+	form.enabled = !target.enabled;
+
+	return form;
+}
+
+} // namespace
+
+OVERLAY_TEST(SavedTwitchTargetTurnsOnWithoutItsKey)
+{
+	local::TargetForm form = form_of(stream::Platform::Twitch, stream::TWITCH_AUTO, TWITCH_KEY);
+	local::StoredTarget target = saved(form);
+
+	std::string refusal = local::check_form(toggled(target), &target);
+
+	CHECK(target.url == stream::TWITCH_AUTO);
+	CHECK(refusal.empty());
+}
+
+OVERLAY_TEST(ChosenTwitchIngestSurvivesASave)
+{
+	local::TargetForm form = form_of(stream::Platform::Twitch, TWITCH_INGEST, TWITCH_KEY);
+	local::StoredTarget target = saved(form);
+
+	nlohmann::json file = {{"targets", local::targets_json({target})}};
+
+	std::vector<local::StoredTarget> read = local::read_targets(file);
+
+	CHECK(read.size() == 1);
+	CHECK(!read.empty() && read[0].url == TWITCH_INGEST);
+	CHECK(!read.empty() && local::target_of(read[0], TWITCH_KEY).url == TWITCH_INGEST);
+}
+
+OVERLAY_TEST(YouTubeTargetStoresNoUrl)
+{
+	local::TargetForm form = form_of(stream::Platform::YouTube, "rtmp://stray.example/app", KEY);
+
+	CHECK(local::stored_url(form).empty());
+}

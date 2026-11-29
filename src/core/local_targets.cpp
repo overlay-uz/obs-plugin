@@ -192,6 +192,11 @@ std::string check_form(const TargetForm &form, const StoredTarget *before)
 	return keep_key || stream::is_key(form.key) ? "" : "Targets.BadKey";
 }
 
+std::string stored_url(const TargetForm &form)
+{
+	return form.platform == stream::Platform::YouTube ? "" : form.url;
+}
+
 std::string hint_of(const std::string &key)
 {
 	return key.size() < HINTED_KEY ? "" : stream::key_hint(key);
