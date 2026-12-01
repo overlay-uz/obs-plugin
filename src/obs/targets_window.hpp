@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../core/local_targets.hpp"
+#include "../core/room_links.hpp"
 
 namespace overlay {
 
@@ -33,6 +34,8 @@ struct TargetsActions {
 	std::function<std::string(bool on)> set_dual;                    // ключ слова отказа или пусто
 	std::function<local::MainKind()> main;                           // сервис основного эфира сейчас
 	std::function<std::vector<stream::ServerItem>()> twitch_servers; // серверы Twitch из OBS
+	std::function<RoomLinks()> links;                                // площадки, привязанные в панели
+	std::function<void()> connect;                                   // «Подключить в панели»: страница в браузере
 };
 
 /*

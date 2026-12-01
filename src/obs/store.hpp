@@ -38,6 +38,9 @@ public:
 	/* save_room_flags — флаги комнаты от сервера. */
 	void save_room_flags(const RoomFlags &flags);
 
+	/* save_room_links — привязанные площадки от сервера. */
+	void save_room_links(const RoomLinks &links);
+
 	/* save_targets — площадки мультистрима из окна плагина; ключи уже запечатаны. */
 	void save_targets(const std::vector<local::StoredTarget> &targets);
 

@@ -8,6 +8,7 @@
 #include "dock_ids.hpp"
 #include "local_targets.hpp"
 #include "room_flags.hpp"
+#include "room_links.hpp"
 #include "overlay.hpp"
 
 namespace overlay {
@@ -35,6 +36,7 @@ struct Config {
 	bool cues = true;                         // свой переключатель сигналов дока
 	std::vector<local::StoredTarget> targets; // площадки мультистрима из окна, ключи под DPAPI
 	RoomFlags room_flags;                     // что сервер открыл комнате; отвязка закрывает
+	RoomLinks room_links;                     // площадки, привязанные в панели; отвязка стирает
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */

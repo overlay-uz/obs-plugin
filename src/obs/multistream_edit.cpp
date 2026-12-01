@@ -24,6 +24,10 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 	bool adding = known == list.end();
 	std::string refusal = local::check_form(form, adding ? nullptr : &*known);
 
+	if (refusal.empty() && form.enabled && missing_link(form.platform, form.url, options.links()).has_value()) {
+		refusal = "Targets.NeedsLink";
+	}
+
 	if (!local::edits_allowed(on_air())) {
 		refusal = "Targets.Locked";
 	}

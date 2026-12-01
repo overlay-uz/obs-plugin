@@ -28,6 +28,8 @@ struct Spy {
 	int vertical_calls = 0;
 	overlay::RoomFlags room;
 	int room_calls = 0;
+	overlay::RoomLinks links;
+	int links_calls = 0;
 
 	overlay::OwnHandlers handlers()
 	{
@@ -78,6 +80,10 @@ struct Spy {
 			room = flags;
 			room_calls++;
 		};
+		given.room_links = [this](const overlay::RoomLinks &said) {
+			links = said;
+			links_calls++;
+		};
 		given.verticals.setup = [this](const overlay::vertical::Setup &) {
 			vertical_calls++;
 
@@ -126,7 +132,8 @@ OVERLAY_TEST(OwnRequestsAreTheTenOfTheWire)
 	CHECK(!overlay::is_own("OverlayMultistreamForget"));
 	CHECK(!overlay::is_own("OverlayVerticalDualFormat"));
 	CHECK(overlay::is_own("OverlayRoomFlags"));
-	CHECK(overlay::own_requests().size() == 10);
+	CHECK(overlay::is_own("OverlayRoomLinks"));
+	CHECK(overlay::own_requests().size() == 11);
 }
 
 OVERLAY_TEST(DockViewGoesToTheNativeDock)
@@ -360,7 +367,7 @@ OVERLAY_TEST(HelloNamesTheMultistreamContract)
 	json hello = json::parse(overlay::hello_data(overlay::HelloFacts()));
 
 	CHECK(hello["multistream"] == json::parse(R"({"version":2,"local":true})"));
-	CHECK(hello["whitelist"] == 8);
+	CHECK(hello["whitelist"] == 9);
 }
 
 OVERLAY_TEST(HelloNamesTheVerticalContract)
@@ -558,4 +565,18 @@ OVERLAY_TEST(RoomFlagsReachTheirHandler)
 	CHECK(spy.room_calls == 1);
 	CHECK(spy.room.multistream);
 	CHECK(!spy.room.vertical);
+}
+
+OVERLAY_TEST(RoomLinksReachTheirHandler)
+{
+	Spy spy;
+	json data = {
+		{"twitch", true},
+		{"youtube", "yes"},
+	};
+
+	CHECK(run("OverlayRoomLinks", data, spy).code == overlay::SUCCESS_CODE);
+	CHECK(spy.links_calls == 1);
+	CHECK(spy.links.twitch);
+	CHECK(!spy.links.youtube);
 }

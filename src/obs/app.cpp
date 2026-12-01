@@ -148,6 +148,7 @@ void App::add_native_docks()
 	setup.mic_level = [this] {
 		return meter.level();
 	};
+	setup.configure_url = dashboard_url(config.server, DashboardPage::Dock);
 
 	options.send = [this](std::string frame) {
 		link.send_frame(std::move(frame));
@@ -280,6 +281,7 @@ void App::start_link(const std::string &token)
 	};
 	options.revoked = [this] {
 		streams.take_room_flags(RoomFlags());
+		streams.take_room_links(RoomLinks());
 
 		if (dock == nullptr) {
 			store.forget_pairing();

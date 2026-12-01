@@ -190,8 +190,8 @@ const std::vector<std::string> &own_requests()
 {
 	static const std::vector<std::string> names = [] {
 		std::vector<std::string> list = {
-			"OverlayDock",       "OverlayMic",        "OverlayNotice",
-			"OverlayCameraShot", "OverlaySetupScene", ROOM_FLAGS_REQUEST,
+			"OverlayDock",       "OverlayMic",       "OverlayNotice",    "OverlayCameraShot",
+			"OverlaySetupScene", ROOM_FLAGS_REQUEST, ROOM_LINKS_REQUEST,
 		};
 
 		list.insert(list.end(), dock::request_names().begin(), dock::request_names().end());
@@ -250,6 +250,12 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
 
 	if (type == ROOM_FLAGS_REQUEST) {
 		handlers.room_flags(read_room_flags(parsed));
+
+		return done("{}");
+	}
+
+	if (type == ROOM_LINKS_REQUEST) {
+		handlers.room_links(read_room_links(parsed));
 
 		return done("{}");
 	}

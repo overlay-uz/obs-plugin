@@ -174,6 +174,12 @@ void Multistream::start_stored(const local::StoredTarget &stored)
 		return;
 	}
 
+	if (missing_link(stored.platform, stored.url, options.links()).has_value()) {
+		obs_log(LOG_INFO, "multistream target %s: its platform is not linked", stored.id.c_str());
+
+		return;
+	}
+
 	std::string key = unseal(stored.sealed_key);
 
 	if (!stream::is_key(key)) {
@@ -385,6 +391,7 @@ std::vector<local::Row> Multistream::rows()
 	std::vector<local::Row> rows;
 	std::vector<local::StoredTarget> list = targets();
 	local::MainKind main = options.main();
+	RoomLinks links = options.links();
 	std::lock_guard<std::mutex> lock(mutex);
 
 	for (const local::StoredTarget &target : list) {
@@ -399,6 +406,7 @@ std::vector<local::Row> Multistream::rows()
 											       : -1;
 		row.live.code = code != codes.end() ? code->second : 0;
 		row.live.main_stream = local::is_main_target(target, main);
+		row.live.unlinked = missing_link(target.platform, target.url, links).has_value();
 		rows.push_back(row);
 	}
 

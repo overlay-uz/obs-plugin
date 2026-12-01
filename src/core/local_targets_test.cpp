@@ -193,6 +193,21 @@ OVERLAY_TEST(WireStateFollowsTheTargetAndItsOutput)
 	CHECK(std::string(local::wire_state(target, row_of(target, multistream::State::Stopped, -2).live)) == "failed");
 }
 
+OVERLAY_TEST(UnlinkedTargetIsOffUntilItsOutputRuns)
+{
+	local::StoredTarget target = youtube("t1", stream::Canvas::Main);
+	local::Live blocked;
+
+	blocked.unlinked = true;
+
+	local::Live running = row_of(target, multistream::State::Live, 0).live;
+
+	running.unlinked = true;
+
+	CHECK(std::string(local::wire_state(target, blocked)) == "off");
+	CHECK(std::string(local::wire_state(target, running)) == "live");
+}
+
 OVERLAY_TEST(StateCarriesNoKeyAndNoUrl)
 {
 	local::StateInput input;

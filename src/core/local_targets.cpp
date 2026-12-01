@@ -307,7 +307,7 @@ bool edits_allowed(bool on_air)
 
 const char *wire_state(const StoredTarget &target, const Live &live)
 {
-	if (!target.enabled || live.main_stream) {
+	if (!target.enabled || live.main_stream || (live.unlinked && !live.running)) {
 		return "off";
 	}
 

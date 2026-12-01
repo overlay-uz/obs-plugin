@@ -94,4 +94,14 @@ std::vector<dock::OwnLine> section_lines(const std::vector<local::SectionRow> &r
 	return lines;
 }
 
+dock::OwnLine unlinked_line(stream::Platform platform)
+{
+	dock::OwnLine line;
+
+	line.text = word(platform == stream::Platform::Twitch ? "Streams.UnlinkedTwitch" : "Streams.UnlinkedYouTube");
+	line.trouble = true;
+
+	return line;
+}
+
 } // namespace overlay

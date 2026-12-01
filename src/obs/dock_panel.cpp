@@ -4,12 +4,15 @@
 
 #include <algorithm>
 
+#include <QDesktopServices>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QStackedLayout>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "../core/dock_look.hpp"
@@ -269,6 +272,21 @@ ViewPanel::ViewPanel(QWidget *parent, DockInput given, FoldMemory memory)
 
 	show_note("Native.Unpaired");
 	restyle();
+}
+
+void ViewPanel::add_configure(const std::string &url)
+{
+	if (url.empty()) {
+		return;
+	}
+
+	QPushButton *button = new QPushButton(input.word("Native.Configure"), this);
+
+	button->setObjectName("dock-configure");
+	button->setFlat(true);
+	layout()->addWidget(button);
+	connect(button, &QPushButton::clicked, this,
+		[url] { QDesktopServices::openUrl(QUrl(QString::fromStdString(url))); });
 }
 
 void ViewPanel::changeEvent(QEvent *event)

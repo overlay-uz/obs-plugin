@@ -43,6 +43,7 @@ struct NativeSetup {
 	std::vector<dock::DockInfo> remembered;
 	bool cues = true;
 	std::function<float()> mic_level; // уровень измерителя микрофона для элемента `meter`
+	std::string configure_url;        // «Настроить»: карточка «Док в OBS» панели; пусто — кнопки нет
 };
 
 /*

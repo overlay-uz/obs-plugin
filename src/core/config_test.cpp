@@ -248,3 +248,26 @@ OVERLAY_TEST(UnpairingClosesTheRoomFlagsAndKeepsTheTargets)
 	CHECK(!config.room_flags.vertical);
 	CHECK(config.targets.size() == 1);
 }
+
+OVERLAY_TEST(SavedConfigKeepsTheRoomLinks)
+{
+	overlay::Config config;
+
+	config.room_links.youtube = true;
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+
+	CHECK(read.config.room_links.youtube);
+	CHECK(!read.config.room_links.twitch);
+}
+
+OVERLAY_TEST(UnpairingForgetsTheRoomLinks)
+{
+	overlay::Config config;
+
+	config.room_links.twitch = true;
+
+	overlay::forget_pairing(config);
+
+	CHECK(!config.room_links.twitch);
+}

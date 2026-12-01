@@ -100,6 +100,7 @@ void NativeDocks::add_docks(const NativeSetup &setup, NativeOptions given)
 		ViewPanel *panel = new ViewPanel(setup.main_window, input, memory);
 
 		if (info.id == dock::LIVE_DOCK) {
+			panel->add_configure(setup.configure_url);
 			setup.adopt_live(panel);
 			panels[info.id] = panel;
 

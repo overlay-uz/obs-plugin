@@ -249,6 +249,12 @@ QString row_text(const local::Row &row, bool is_main, bool live)
 		second << word("Targets.IsMain");
 	}
 
+	if (row.live.unlinked) {
+		std::optional<stream::Platform> needed = needed_link(row.target.platform, row.target.url);
+
+		second << word(needed == stream::Platform::Twitch ? "Targets.NeedsTwitch" : "Targets.NeedsYouTube");
+	}
+
 	if (!life.isEmpty()) {
 		second << life;
 	}
@@ -303,6 +309,8 @@ private:
 	QLabel *dual_note = nullptr;
 	QLabel *hint = nullptr;
 	QLabel *locked = nullptr;
+	QLabel *links_note = nullptr;
+	QPushButton *connect_button = nullptr;
 	std::vector<QPushButton *> editors;
 	bool refreshing = false;
 };
@@ -325,6 +333,11 @@ void Window::build()
 	layout->addWidget(list, 1);
 	locked = note_of(this, word("Targets.Locked"));
 	layout->addWidget(locked);
+	links_note = note_of(this, word("Targets.LinksNote"));
+	connect_button = new QPushButton(word("Targets.Connect"), this);
+	layout->addWidget(links_note);
+	layout->addWidget(connect_button, 0, Qt::AlignLeft);
+	connect(connect_button, &QPushButton::clicked, this, [this] { actions.connect(); });
 	add_buttons(layout);
 	layout->addWidget(hint);
 	layout->addWidget(dual);
@@ -393,11 +406,17 @@ void Window::refresh()
 				    : (item->flags() | Qt::ItemIsUserCheckable));
 		item->setCheckState(target.enabled ? Qt::Checked : Qt::Unchecked);
 
-		if (is_main) {
+		if (is_main || row.live.unlinked) {
 			item->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
 		}
 	}
 
+	RoomLinks links = actions.links();
+	bool blocked = std::any_of(rows.begin(), rows.end(), [](const local::Row &row) { return row.live.unlinked; });
+	bool asks_link = blocked || !links.youtube || !links.twitch;
+
+	links_note->setVisible(asks_link);
+	connect_button->setVisible(asks_link);
 	hint->setVisible(local::youtube_vertical_alone(shown));
 	dual->setVisible(line.shown);
 	dual_note->setVisible(line.shown);

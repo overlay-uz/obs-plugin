@@ -6,7 +6,9 @@
 #include <optional>
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QTimer>
+#include <QUrl>
 #include <QWidget>
 
 #include <obs-module.h>
@@ -20,6 +22,14 @@
 namespace overlay {
 
 namespace {
+
+/* open_page — страница панели в браузере; адрес пуст (кривой сервер в настройках) — ничего. */
+void open_page(const std::string &url)
+{
+	if (!url.empty()) {
+		QDesktopServices::openUrl(QUrl(QString::fromStdString(url)));
+	}
+}
 
 /* air_of — событие основного эфира среди событий интерфейса; другое — пусто. */
 std::optional<multistream::AirEvent> air_of(enum obs_frontend_event event)
@@ -54,6 +64,9 @@ void Streams::start(StreamsOptions options)
 	own_lines = options.own_lines;
 	multistream_options.allowed = [this] {
 		return starts_allowed(flags_now());
+	};
+	multistream_options.links = [this] {
+		return links_now();
 	};
 	multistream_options.changed = [this] {
 		tell_state();
@@ -102,6 +115,7 @@ void Streams::start(StreamsOptions options)
 	timer->start(static_cast<int>(period.count()));
 	detect_main();
 	take_room_flags(store.config().room_flags);
+	take_room_links(store.config().room_links);
 }
 
 /* add_tools_item — пункт меню «Сервис», один раз за запуск OBS; только поток интерфейса. */
@@ -125,6 +139,23 @@ RoomFlags Streams::flags_now()
 	flags.vertical = vertical_open;
 
 	return flags;
+}
+
+RoomLinks Streams::links_now()
+{
+	RoomLinks links;
+
+	links.twitch = twitch_linked;
+	links.youtube = youtube_linked;
+
+	return links;
+}
+
+void Streams::take_room_links(const RoomLinks &links)
+{
+	twitch_linked = links.twitch;
+	youtube_linked = links.youtube;
+	tell_state();
 }
 
 void Streams::take_room_flags(const RoomFlags &flags)
@@ -175,6 +206,12 @@ void Streams::open_window()
 	};
 	actions.dual = [this] {
 		return dual_line();
+	};
+	actions.links = [this] {
+		return links_now();
+	};
+	actions.connect = [this] {
+		open_page(dashboard_url(store.config().server, DashboardPage::Connections));
 	};
 	actions.set_dual = [this](bool on) {
 		return set_dual(on);
@@ -308,6 +345,11 @@ void Streams::show_section(const local::StateInput &input)
 
 	std::vector<dock::OwnLine> lines =
 		section_lines(local::section_rows(main, input.rows, input.dual_format), main_dropped);
+	std::optional<stream::Platform> unlinked = live_unlinked(input.rows);
+
+	if (unlinked.has_value()) {
+		lines.push_back(unlinked_line(*unlinked));
+	}
 
 	{
 		std::lock_guard<std::mutex> lock(lines_mutex);
@@ -382,6 +424,10 @@ void Streams::put_handlers(OwnHandlers &handlers)
 	handlers.room_flags = [this](const RoomFlags &flags) {
 		store.save_room_flags(flags);
 		take_room_flags(flags);
+	};
+	handlers.room_links = [this](const RoomLinks &links) {
+		store.save_room_links(links);
+		take_room_links(links);
 	};
 	handlers.verticals.setup = [this](const vertical::Setup &setup) {
 		return vertical.setup(setup);

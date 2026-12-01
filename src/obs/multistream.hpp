@@ -25,6 +25,7 @@ struct MultistreamOptions {
 	std::function<local::MainKind()> main;     // сервис основного эфира: цель на его площадке не стартует
 	std::function<video_t *()> vertical_video; // из потока интерфейса; пусто — холста вертикали нет
 	std::function<bool()> allowed;             // комната открыла `multistream`: иначе цели не стартуют
+	std::function<RoomLinks()> links;          // площадки, привязанные в панели: без привязки цель не стартует
 };
 
 /*

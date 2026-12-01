@@ -56,6 +56,9 @@ public:
 	/* number — поле `number` по id; нет его — `nullptr`. */
 	NumberBox *number(const std::string &id) const;
 
+	/* add_configure — кнопка «Настроить» под секциями: элементы дока выбираются в панели. */
+	void add_configure(const std::string &url);
+
 	/* show_own — своя секция плагина под `dock::OWN_AFTER`; пусто — спрятать. */
 	void show_own(const std::optional<dock::Section> &section);
 

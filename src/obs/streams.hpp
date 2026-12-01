@@ -64,11 +64,15 @@ public:
 	/* take_room_flags — флаги комнаты: от сервера (`OverlayRoomFlags`) или закрытые отвязкой. */
 	void take_room_flags(const RoomFlags &flags);
 
+	/* take_room_links — привязанные площадки: от сервера (`OverlayRoomLinks`) или стёртые отвязкой. */
+	void take_room_links(const RoomLinks &links);
+
 private:
 	void multistream_event(enum obs_frontend_event event);
 	void tell_state();
 	void note_dual();
 	RoomFlags flags_now();
+	RoomLinks links_now();
 	std::string save_target(const std::string &id, const local::TargetForm &form);
 	std::string set_dual(bool on);
 	void canvas_ready();
@@ -92,6 +96,8 @@ private:
 	std::function<void(const char *type, const char *data)> send;
 	std::atomic<bool> multistream_open{false}; // флаг комнаты `multistream`, из `config.json` и от сервера
 	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`
+	std::atomic<bool> twitch_linked{false};    // Twitch привязан в панели, из `config.json` и от сервера
+	std::atomic<bool> youtube_linked{false};   // YouTube привязан в панели
 	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем
 	std::atomic<int> main_kind{static_cast<int>(local::MainKind::Custom)}; // сервис основного эфира
 	std::atomic<bool> own_dual{false};   // двойной формат включил плагин в этом профиле

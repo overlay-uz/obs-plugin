@@ -96,6 +96,14 @@ void Store::save_room_flags(const RoomFlags &flags)
 	write();
 }
 
+void Store::save_room_links(const RoomLinks &links)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	current.room_links = links;
+	write();
+}
+
 void Store::save_targets(const std::vector<local::StoredTarget> &targets)
 {
 	std::lock_guard<std::mutex> lock(mutex);

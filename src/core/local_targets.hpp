@@ -141,6 +141,7 @@ struct Live {
 	int code = 0;
 	int kbps = -1;
 	bool main_stream = false; // цель на площадке и холсте основного эфира: она не стартует
+	bool unlinked = false;    // площадка цели не привязана в панели: цель не стартует
 };
 
 /*

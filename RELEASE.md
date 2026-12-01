@@ -4,10 +4,17 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
-## 0.6.6
+## 0.6.7
 
-What changed since 0.6.5.
+What changed since 0.6.5 (0.6.6 was never published).
 
+- **YouTube and Twitch only when connected.** A YouTube or Twitch platform in «Multistream & Vertical» can be added
+  and turned on only once that platform is connected to your account in the overlay.uz dashboard: otherwise its chat,
+  Super Chats and subscriptions would never reach your overlay. An own RTMP address that points to a YouTube or Twitch
+  ingest server counts as that platform; any other address (Kick, VK, Telegram…) stays free. A platform that loses its
+  connection does not start with the stream, and the window says why, with a «Connect in the dashboard» button.
+- **«Configure» in the dock.** The «overlay.uz» dock has a «Configure» button that opens the «Dock in OBS» card of the
+  dashboard in your browser: the dock's elements are chosen there.
 - **Twitch keeps its server.** A Twitch target saved in «Multistream & Vertical» now keeps the server you chose,
   «Auto» or a Twitch ingest: it starts and turns on right away, without restarting OBS.
 - **A clearer uninstall.** The question about removing the plugin's settings names their folder; if the folder is not
@@ -16,8 +23,15 @@ What changed since 0.6.5.
 
 ### Русский
 
-Что изменилось с 0.6.5.
+Что изменилось с 0.6.5 (0.6.6 не выходила).
 
+- **YouTube и Twitch — только подключённые.** Площадку YouTube или Twitch в окне «Мультистрим и вертикаль» можно
+  добавить и включить, только когда эта площадка подключена к вашему аккаунту в панели overlay.uz: иначе её чат, Super
+  Chat и подписки не дошли бы до оверлея. Свой адрес RTMP на сервер приёма YouTube или Twitch считается той же
+  площадкой; любой другой адрес (Kick, VK, Telegram…) свободен. Площадка, что потеряла подключение, не стартует с
+  эфиром, а окно пишет почему и даёт кнопку «Подключить в панели».
+- **«Настроить» в доке.** В доке «overlay.uz» есть кнопка «Настроить»: она открывает в браузере карточку «Док в OBS»
+  панели — элементы дока выбираются там.
 - **Twitch помнит свой сервер.** Цель Twitch, сохранённая в окне «Мультистрим и вертикаль», теперь хранит выбранный
   сервер — «Авто» или сервер приёма Twitch: она стартует и включается сразу, без перезапуска OBS.
 - **Понятнее удаление.** Вопрос об удалении настроек плагина называет их папку; если папки нет, программа удаления

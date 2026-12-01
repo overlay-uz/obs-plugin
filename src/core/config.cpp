@@ -146,6 +146,7 @@ void forget_pairing(Config &config)
 {
 	config.token.clear();
 	config.room_flags = RoomFlags();
+	config.room_links = RoomLinks();
 }
 
 ConfigRead parse_config(const std::string &text)
@@ -167,6 +168,7 @@ ConfigRead parse_config(const std::string &text)
 	read.config.cues = !file.contains("cues") || !file["cues"].is_boolean() || file["cues"].get<bool>();
 	read.config.targets = local::read_targets(file);
 	read.config.room_flags = read_room_flags(file.contains("roomFlags") ? file["roomFlags"] : nlohmann::json());
+	read.config.room_links = read_room_links(file.contains("roomLinks") ? file["roomLinks"] : nlohmann::json());
 
 	return read;
 }
@@ -195,6 +197,7 @@ std::string config_text(const std::string &old_text, const Config &config)
 	file.erase("verticalOn");
 	file["targets"] = local::targets_json(config.targets);
 	file["roomFlags"] = room_flags_json(config.room_flags);
+	file["roomLinks"] = room_links_json(config.room_links);
 
 	return file.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

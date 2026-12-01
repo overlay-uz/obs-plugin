@@ -69,6 +69,7 @@ target_sources(
     src/core/queue.cpp
     src/core/refusals.cpp
     src/core/room_flags.cpp
+    src/core/room_links.cpp
     src/core/setup.cpp
     src/core/socket_wait.cpp
     src/core/stream_target.cpp
