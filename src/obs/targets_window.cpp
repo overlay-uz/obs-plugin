@@ -76,6 +76,7 @@ struct FormFields {
 	QComboBox *platform;
 	QLineEdit *name;
 	QLineEdit *url;
+	QLabel *url_note;
 	QLineEdit *key;
 	QComboBox *canvas;
 	QCheckBox *enabled;
@@ -103,15 +104,22 @@ struct FormContext {
 	std::vector<stream::ServerItem> servers;
 };
 
-/* follow_platform — поля по площадке: адрес только у своей, у Twitch — только 16:9. */
-void follow_platform(const FormFields &fields)
+/*
+ * follow_platform — строки окна по площадке: адрес с подсказкой — только у своей, сервер — только у Twitch, у Twitch —
+ * только 16:9.
+ *
+ * Заметки:
+ * - Прячется строка целиком (`setRowVisible`): у спрятанного поля оставалась бы его подпись.
+ */
+void follow_platform(QFormLayout *layout, const FormFields &fields)
 {
 	auto platform = static_cast<stream::Platform>(fields.platform->currentData().toInt());
 	bool twitch = platform == stream::Platform::Twitch;
+	bool custom = platform == stream::Platform::Custom;
 
-	fields.url->setEnabled(platform == stream::Platform::Custom);
-	fields.url->setVisible(!twitch);
-	fields.server->setVisible(twitch);
+	layout->setRowVisible(fields.url, custom);
+	layout->setRowVisible(fields.url_note, custom);
+	layout->setRowVisible(fields.server, twitch);
 
 	if (twitch) {
 		fields.canvas->setCurrentIndex(0);
@@ -130,6 +138,7 @@ FormFields fields_of(QDialog *dialog, const FormContext &context)
 			     new QComboBox(dialog),
 			     new QLineEdit(dialog),
 			     new QLineEdit(dialog),
+			     note_of(dialog, word("Targets.UrlNote")),
 			     new QLineEdit(dialog),
 			     new QComboBox(dialog),
 			     new QCheckBox(word("Targets.Enabled"), dialog)};
@@ -151,7 +160,8 @@ FormFields fields_of(QDialog *dialog, const FormContext &context)
 	fields.canvas->addItem(word("Targets.Main"));
 	fields.canvas->addItem(word("Targets.Vertical"));
 	fields.key->setEchoMode(QLineEdit::Password);
-	fields.url->setPlaceholderText(QStringLiteral("rtmps://live.example/app"));
+	fields.name->setPlaceholderText(word("Targets.NameHint"));
+	fields.url->setPlaceholderText(word("Targets.UrlHint"));
 	fields.enabled->setChecked(current == nullptr || current->enabled);
 
 	if (current != nullptr) {
@@ -166,12 +176,10 @@ FormFields fields_of(QDialog *dialog, const FormContext &context)
 			word("Targets.KeyKeep").arg(QString::fromUtf8(DOTS) + QString::fromStdString(current->hint)));
 	}
 
-	follow_platform(fields);
-	QObject::connect(fields.platform, &QComboBox::currentIndexChanged, fields.url,
-			 [fields](int) { follow_platform(fields); });
-
 	return fields;
 }
+
+const int FORM_WIDTH_CHARS = 68; // ширина окна правки в средних знаках шрифта: адрес сервера виден целиком
 
 /* ask_form — окно правки цели; ложь — стример отменил. */
 bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &form)
@@ -183,14 +191,21 @@ bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &fo
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
 
 	dialog.setWindowTitle(current == nullptr ? word("Targets.Add") : word("Targets.Edit"));
+	dialog.setMinimumWidth(dialog.fontMetrics().averageCharWidth() * FORM_WIDTH_CHARS);
 	layout->addRow(word("Targets.Platform"), fields.platform);
 	layout->addRow(word("Targets.Name"), fields.name);
 	layout->addRow(word("Targets.Url"), fields.url);
+	layout->addRow(QString(), fields.url_note);
 	layout->addRow(word("Targets.Server"), fields.server);
 	layout->addRow(word("Targets.Key"), fields.key);
 	layout->addRow(word("Targets.Canvas"), fields.canvas);
 	layout->addRow(fields.enabled);
 	layout->addRow(buttons);
+	follow_platform(layout, fields);
+	QObject::connect(fields.platform, &QComboBox::currentIndexChanged, &dialog, [layout, fields, &dialog](int) {
+		follow_platform(layout, fields);
+		dialog.adjustSize();
+	});
 	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
 	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
