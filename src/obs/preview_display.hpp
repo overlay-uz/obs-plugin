@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -9,6 +10,8 @@
 #include <QWidget>
 
 #include <obs.h>
+
+#include "../core/safe_zones.hpp"
 
 namespace overlay {
 
@@ -23,7 +26,8 @@ using CanvasSupply = std::function<obs_canvas_t *()>;
  * - По образцу `OBSQTDisplay` OBS 32 (GPL-2.0-or-later): своё окно (`WA_NativeWindow`), экран создаётся,
  *   когда окно показано, меняет размер в пикселях экрана и уходит вместе с поверхностью окна.
  * - Скрытый виджет не рисует: экран выключен (`obs_display_set_enabled`), поток графики его пропускает.
- * - Какой холст рисовать, экран не знает: его даёт `CanvasSupply` на каждый кадр.
+ * - Какой холст рисовать, экран не знает: его даёт `CanvasSupply` на каждый кадр. Зоны площадок
+ *   ложатся поверх картинки, только если их выбрали (`set_zones`).
  */
 class PreviewDisplay : public QWidget {
 public:
@@ -38,6 +42,9 @@ public:
 
 	/* settle — дождаться кадра, что идёт сейчас: после этого прежний холст поставщика экран не держит. */
 	void settle();
+
+	/* set_zones — какие зоны площадок рисовать поверх картинки со следующего кадра; из любого потока. */
+	void set_zones(zones::Pick pick);
 
 	QPaintEngine *paintEngine() const override;
 
@@ -63,6 +70,8 @@ private:
 	obs_display_t *display = nullptr;    // только поток интерфейса
 	QMetaObject::Connection screen_link; // смена монитора у окна верхнего уровня, где сейчас виджет
 	bool ended = false;
+	std::atomic<int> zones_pick{static_cast<int>(zones::Pick::Off)}; // читает поток графики
+	std::atomic<int> zones_line{1};                                  // толщина рамки зон в пикселях экрана
 };
 
 } // namespace overlay

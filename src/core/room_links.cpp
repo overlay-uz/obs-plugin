@@ -46,6 +46,21 @@ bool starts_with(const std::string &text, const char *head)
 	return text.rfind(head, 0) == 0;
 }
 
+/* dashboard_path — путь страницы панели: «Подключения», карточка дока на них или вертикаль «Раскладок». */
+const char *dashboard_path(DashboardPage page)
+{
+	switch (page) {
+	case DashboardPage::Dock:
+		return "/dashboard/connections/#dock";
+	case DashboardPage::VerticalLayouts:
+		return "/dashboard/layouts/#vertical";
+	case DashboardPage::Connections:
+		break;
+	}
+
+	return "/dashboard/connections/";
+}
+
 } // namespace
 
 RoomLinks read_room_links(const nlohmann::json &given)
@@ -124,13 +139,11 @@ std::string dashboard_url(const std::string &server, DashboardPage page)
 	std::string rest = server.substr(secure ? 6 : 5);
 	std::string authority = rest.substr(0, rest.find('/'));
 	bool clean = !authority.empty() && authority.find_first_of("@\\?# ") == std::string::npos;
-	const char *path = page == DashboardPage::Dock ? "/dashboard/connections/#dock" : "/dashboard/connections/";
-
 	if (!clean) {
 		return "";
 	}
 
-	return std::string(secure ? "https://" : "http://") + authority + path;
+	return std::string(secure ? "https://" : "http://") + authority + dashboard_path(page);
 }
 
 } // namespace overlay

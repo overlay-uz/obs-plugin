@@ -100,6 +100,7 @@ void Streams::start(StreamsOptions options)
 		canvas_ready();
 	};
 	vertical_options.picture = std::bind(&CanvasDock::show, &preview, std::placeholders::_1);
+	vertical_options.feedless = std::bind(&CanvasDock::feedless, &preview, std::placeholders::_1);
 	multistream_options.youtube_video = [this] {
 		return youtube.video();
 	};

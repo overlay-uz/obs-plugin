@@ -72,6 +72,7 @@ target_sources(
     src/core/refusals.cpp
     src/core/room_flags.cpp
     src/core/room_links.cpp
+    src/core/safe_zones.cpp
     src/core/setup.cpp
     src/core/socket_wait.cpp
     src/core/stream_target.cpp
@@ -82,6 +83,7 @@ target_sources(
     src/core/youtube_canvas.cpp
     src/obs/app.cpp
     src/obs/canvas_dock.cpp
+    src/obs/canvas_dock_menu.cpp
     src/obs/controls_button.cpp
     src/obs/cues.cpp
     src/obs/dock.cpp
@@ -105,6 +107,7 @@ target_sources(
     src/obs/multistream_picture.cpp
     src/obs/pairing.cpp
     src/obs/preview_display.cpp
+    src/obs/preview_zones.cpp
     src/obs/program_facts.cpp
     src/obs/secret.cpp
     src/obs/setup_scene.cpp

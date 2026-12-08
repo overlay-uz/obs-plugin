@@ -150,6 +150,21 @@ OVERLAY_TEST(SavedConfigKeepsDocksPlacedAndCues)
 	CHECK(!read.config.cues);
 }
 
+OVERLAY_TEST(SavedConfigKeepsThePreviewZones)
+{
+	overlay::Config config;
+
+	config.preview_zones = overlay::zones::Pick::Reels;
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+	overlay::ConfigRead strange = overlay::parse_config(R"({"previewZones":"vk"})");
+	overlay::ConfigRead older = overlay::parse_config("{}");
+
+	CHECK(read.config.preview_zones == overlay::zones::Pick::Reels);
+	CHECK(strange.config.preview_zones == overlay::zones::Pick::Off);
+	CHECK(older.config.preview_zones == overlay::zones::Pick::Off);
+}
+
 OVERLAY_TEST(SavedConfigKeepsTheTargets)
 {
 	overlay::Config config;

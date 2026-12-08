@@ -116,6 +116,8 @@ OVERLAY_TEST(DashboardUrlIsBuiltFromTheServerHost)
 	      "https://app.overlay.uz/dashboard/connections/");
 	CHECK(overlay::dashboard_url("ws://localhost:5180/ws", overlay::DashboardPage::Dock) ==
 	      "http://localhost:5180/dashboard/connections/#dock");
+	CHECK(overlay::dashboard_url("wss://app.overlay.uz/ws", overlay::DashboardPage::VerticalLayouts) ==
+	      "https://app.overlay.uz/dashboard/layouts/#vertical");
 	CHECK(overlay::dashboard_url("https://app.overlay.uz/ws", overlay::DashboardPage::Dock).empty());
 	CHECK(overlay::dashboard_url("wss://user@evil.example/ws", overlay::DashboardPage::Dock).empty());
 }

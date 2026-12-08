@@ -13,15 +13,17 @@
 #include "store.hpp"
 
 class QLabel;
+class QPoint;
 
 namespace overlay {
 
-/* CanvasDockSpec — какой это док: id в OBS, ключи заголовка и строки «холста нет», id в `placed`. */
+/* CanvasDockSpec — какой это док: id в OBS, ключи заголовка и строки «холста нет», id в `placed`, 9:16 ли он. */
 struct CanvasDockSpec {
 	const char *obs_id = nullptr;    // id дока в OBS
 	const char *title_key = nullptr; // слово после «overlay.uz · »
 	const char *off_key = nullptr;   // строка, пока холста нет: как его включить
 	const char *placed_id = nullptr; // в `placed` `config.json`: первый показ уже был
+	bool vertical = false;           // 9:16: ширина по картинке, строка о входах, меню и зоны площадок
 };
 
 /*
@@ -49,6 +51,9 @@ public:
 	/* show — холст для экрана или пусто; только поток интерфейса, до того как холст уйдёт. */
 	void show(obs_canvas_t *canvas);
 
+	/* feedless — в сцене вертикали нет ни камеры, ни игры: строка «Настроить» над картинкой; поток интерфейса. */
+	void feedless(bool none);
+
 	/* on_frontend_event — загрузка OBS (первый показ дока) и выход (экран и ссылка уходят). */
 	void on_frontend_event(enum obs_frontend_event event);
 
@@ -59,6 +64,12 @@ private:
 	void shut();
 	void refresh();
 	obs_canvas_t *supply();
+	QWidget *make_hint(QWidget *parent);
+	void listen_menu(QWidget *widget);
+	void menu(const QPoint &where);
+	void pick_zones(zones::Pick pick);
+	void fit();
+	void open_layouts();
 
 	CanvasDockSpec spec;
 	Store *store = nullptr;
@@ -67,8 +78,10 @@ private:
 	QPointer<QWidget> panel;
 	QPointer<PreviewDisplay> display;
 	QPointer<QLabel> line;
-	bool loaded = false; // `FINISHED_LOADING` прошёл: OBS уже вернул раскладку
-	bool ended = false;  // OBS выходит: дока больше не будет
+	QPointer<QWidget> hint; // строка «Камера и игра не выбраны» с кнопкой «Настроить»
+	bool bare = false;      // в сцене вертикали нет входов стримера
+	bool loaded = false;    // `FINISHED_LOADING` прошёл: OBS уже вернул раскладку
+	bool ended = false;     // OBS выходит: дока больше не будет
 };
 
 } // namespace overlay

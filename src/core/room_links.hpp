@@ -50,7 +50,7 @@ std::optional<stream::Platform> missing_link(stream::Platform platform, const st
 std::optional<stream::Platform> live_unlinked(const std::vector<local::Row> &rows);
 
 /* DashboardPage — страница панели, куда ведёт кнопка плагина. */
-enum class DashboardPage { Connections, Dock };
+enum class DashboardPage { Connections, Dock, VerticalLayouts };
 
 /*
  * dashboard_url — адрес страницы панели на хосте сервера из настроек; кривой адрес сервера — пусто.

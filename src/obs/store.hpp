@@ -44,7 +44,7 @@ public:
 	/* save_targets — площадки мультистрима из окна плагина; ключи уже запечатаны. */
 	void save_targets(const std::vector<local::StoredTarget> &targets);
 
-	/* save_docks — правка того, что родной док помнит: запомненные доки, `placed`, `cues`. */
+	/* save_docks — правка того, что помнят доки: запомненные доки, `placed`, `cues`, зоны дока «Вертикаль». */
 	void save_docks(const std::function<void(Config &config)> &change);
 
 private:

@@ -10,6 +10,7 @@
 #include "room_flags.hpp"
 #include "room_links.hpp"
 #include "overlay.hpp"
+#include "safe_zones.hpp"
 
 namespace overlay {
 
@@ -31,12 +32,13 @@ struct Config {
 	std::string server = DEFAULT_SERVER;
 	MicTarget mic;
 	std::string token;
-	std::vector<dock::DockInfo> docks;        // доки, которые сервер добавил к вшитым
-	std::vector<std::string> placed;          // доки, уже показанные по умолчанию один раз
-	bool cues = true;                         // свой переключатель сигналов дока
-	std::vector<local::StoredTarget> targets; // площадки мультистрима из окна, ключи под DPAPI
-	RoomFlags room_flags;                     // что сервер открыл комнате; отвязка закрывает
-	RoomLinks room_links;                     // площадки, привязанные в панели; отвязка стирает
+	std::vector<dock::DockInfo> docks;            // доки, которые сервер добавил к вшитым
+	std::vector<std::string> placed;              // доки, уже показанные по умолчанию один раз
+	bool cues = true;                             // свой переключатель сигналов дока
+	std::vector<local::StoredTarget> targets;     // площадки мультистрима из окна, ключи под DPAPI
+	RoomFlags room_flags;                         // что сервер открыл комнате; отвязка закрывает
+	RoomLinks room_links;                         // площадки, привязанные в панели; отвязка стирает
+	zones::Pick preview_zones = zones::Pick::Off; // зоны площадок над картинкой дока «Вертикаль»
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */

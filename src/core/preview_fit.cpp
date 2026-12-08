@@ -2,6 +2,7 @@
 
 #include "preview_fit.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace overlay::preview {
@@ -57,6 +58,21 @@ Rect fit(Size canvas, Size area)
 	place.y = (static_cast<int>(area.height) - place.height) / 2;
 
 	return place;
+}
+
+int fitted_dock_width(const DockFit &dock)
+{
+	int picture_height = dock.panel_height - dock.above_height;
+	bool empty = dock.canvas.width == 0 || dock.canvas.height == 0 || picture_height <= 0 || dock.dock_width <= 0;
+
+	if (empty) {
+		return dock.dock_width;
+	}
+
+	double picture_width = static_cast<double>(picture_height) * dock.canvas.width / dock.canvas.height;
+	int frame = std::max(dock.dock_width - dock.panel_width, 0);
+
+	return frame + static_cast<int>(std::lround(picture_width));
 }
 
 } // namespace overlay::preview

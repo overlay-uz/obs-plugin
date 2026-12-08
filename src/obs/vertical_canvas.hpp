@@ -25,6 +25,7 @@ struct VerticalOptions {
 	std::function<bool()> flag_open;                                      // флаг комнаты `vertical` открыт
 	std::function<void()> ready;                                          // настройка поставила холст
 	std::function<void(obs_canvas_t *canvas)> picture;                    // доку «Вертикаль»: показан или пусто
+	std::function<void(bool none)> feedless;                              // доку: в сцене нет камеры и игры
 	AppOrigin origin;
 };
 

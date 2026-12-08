@@ -27,7 +27,7 @@ namespace overlay {
 
 /* VERTICAL_DOCK — док «overlay.uz · Вертикаль» холста вертикали, за флагом `vertical-preview`. */
 inline const CanvasDockSpec VERTICAL_DOCK = {"overlay-uz-vertical-preview", "Preview.Title", "Preview.Off",
-					     "vertical-preview"};
+					     "vertical-preview", true};
 
 /* YOUTUBE_DOCK — док «overlay.uz · YouTube» своей картинки YouTube, за флагом `youtube-canvas`. */
 inline const CanvasDockSpec YOUTUBE_DOCK = {"overlay-uz-youtube-preview", "Preview.YouTubeTitle", "Preview.YouTubeOff",

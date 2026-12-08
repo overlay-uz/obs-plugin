@@ -80,3 +80,44 @@ OVERLAY_TEST(PreviewPixelSizeTakesABrokenRatioAsOne)
 	CHECK(got.width == 300);
 	CHECK(got.height == 0);
 }
+
+OVERLAY_TEST(FittedDockShowsTheVerticalAtItsFullHeight)
+{
+	overlay::preview::DockFit dock;
+
+	dock.canvas = VERTICAL;
+	dock.dock_width = 410;
+	dock.panel_width = 400;
+	dock.panel_height = 640;
+
+	CHECK(overlay::preview::fitted_dock_width(dock) == 370);
+}
+
+OVERLAY_TEST(FittedDockLeavesRoomForTheLineAboveThePicture)
+{
+	overlay::preview::DockFit dock;
+
+	dock.canvas = VERTICAL;
+	dock.dock_width = 300;
+	dock.panel_width = 300;
+	dock.panel_height = 672;
+	dock.above_height = 32;
+
+	CHECK(overlay::preview::fitted_dock_width(dock) == 360);
+}
+
+OVERLAY_TEST(FittedDockKeepsItsWidthWithoutACanvasOrRoom)
+{
+	overlay::preview::DockFit dock;
+
+	dock.dock_width = 300;
+	dock.panel_width = 290;
+	dock.panel_height = 600;
+
+	CHECK(overlay::preview::fitted_dock_width(dock) == 300);
+
+	dock.canvas = VERTICAL;
+	dock.above_height = 600;
+
+	CHECK(overlay::preview::fitted_dock_width(dock) == 300);
+}

@@ -17,6 +17,7 @@
 #endif
 
 #include "../core/preview_fit.hpp"
+#include "preview_zones.hpp"
 
 namespace overlay {
 
@@ -68,16 +69,17 @@ preview::Size pixels(const QWidget *widget)
 }
 
 /*
- * render_fitted — готовый кадр холста вписан в экран `cx`×`cy`; в потоке графики OBS.
+ * render_fitted — готовый кадр холста вписан в экран `area`, а над ним зоны площадок; в потоке графики OBS.
  *
  * Заметки:
  * - Цвет без альфы (`…_src_color_only`), как у превью OBS: прозрачное — чёрное, каким его видят зрители.
+ * - Зоны рисуются в пикселях картинки после текстуры холста: её линейный sRGB их не касается.
  */
-void render_fitted(obs_canvas_t *canvas, uint32_t cx, uint32_t cy)
+void render_fitted(obs_canvas_t *canvas, preview::Size area, zones::ShapesInput marks)
 {
 	obs_video_info video = {};
 	bool ready = !obs_canvas_removed(canvas) && obs_canvas_get_video_info(canvas, &video);
-	preview::Rect place = ready ? preview::fit({video.base_width, video.base_height}, {cx, cy}) : preview::Rect();
+	preview::Rect place = ready ? preview::fit({video.base_width, video.base_height}, area) : preview::Rect();
 
 	if (place.width <= 0 || place.height <= 0) {
 		return;
@@ -89,6 +91,11 @@ void render_fitted(obs_canvas_t *canvas, uint32_t cx, uint32_t cy)
 		 100.0f);
 	gs_set_viewport(place.x, place.y, place.width, place.height);
 	obs_render_canvas_texture_src_color_only(canvas);
+
+	marks.picture = {static_cast<uint32_t>(place.width), static_cast<uint32_t>(place.height)};
+	gs_ortho(0.0f, static_cast<float>(place.width), 0.0f, static_cast<float>(place.height), -100.0f, 100.0f);
+	draw_zones(marks);
+
 	gs_projection_pop();
 	gs_viewport_pop();
 }
@@ -121,6 +128,11 @@ void PreviewDisplay::settle()
 	std::lock_guard<std::mutex> lock(drawing);
 }
 
+void PreviewDisplay::set_zones(zones::Pick pick)
+{
+	zones_pick = static_cast<int>(pick);
+}
+
 QPaintEngine *PreviewDisplay::paintEngine() const
 {
 	return nullptr;
@@ -142,7 +154,11 @@ void PreviewDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 		return;
 	}
 
-	render_fitted(canvas, cx, cy);
+	zones::ShapesInput marks;
+
+	marks.pick = static_cast<zones::Pick>(self->zones_pick.load());
+	marks.line = self->zones_line.load();
+	render_fitted(canvas, {cx, cy}, marks);
 	obs_canvas_release(canvas);
 }
 
@@ -287,6 +303,7 @@ void PreviewDisplay::follow(bool shown)
 	}
 
 	obs_display_set_enabled(display, shown);
+	zones_line = zones::line_of(devicePixelRatioF());
 
 	if (shown) {
 		preview::Size size = pixels(this);

@@ -10,6 +10,7 @@
 #include <QDockWidget>
 #include <QLabel>
 #include <QMainWindow>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <obs-module.h>
@@ -92,6 +93,12 @@ void CanvasDock::show(obs_canvas_t *next)
 	refresh();
 }
 
+void CanvasDock::feedless(bool none)
+{
+	bare = none;
+	refresh();
+}
+
 void CanvasDock::on_frontend_event(enum obs_frontend_event event)
 {
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
@@ -128,6 +135,15 @@ void CanvasDock::add()
 	words->setWordWrap(true);
 	words->setAlignment(Qt::AlignCenter);
 	layout->setContentsMargins(0, 0, 0, 0);
+	layout->setSpacing(0);
+
+	if (spec.vertical) {
+		layout->addWidget(make_hint(made));
+		screen->set_zones(store->config().preview_zones);
+		listen_menu(made);
+		listen_menu(screen);
+	}
+
 	layout->addWidget(words);
 	layout->addWidget(screen, 1);
 	made->setMinimumSize(MIN_WIDTH, MIN_HEIGHT);
@@ -177,6 +193,8 @@ void CanvasDock::remove()
  *
  * Заметки:
  * - Новый док OBS кладёт плавающим и скрытым: без этого стример не нашёл бы его, пока не откроет меню.
+ * - Док 9:16 встаёт своим столбцом правой области, не под чужим доком, и берёт ширину картинки (`fit`):
+ *   правая область без «Доков во всю высоту» OBS кончается над нижними доками, на высоте превью.
  */
 void CanvasDock::place()
 {
@@ -202,8 +220,12 @@ void CanvasDock::place()
 
 	if (!placement.show.empty()) {
 		dock->setFloating(false);
-		main->addDockWidget(Qt::RightDockWidgetArea, dock);
+		main->addDockWidget(Qt::RightDockWidgetArea, dock, spec.vertical ? Qt::Horizontal : Qt::Vertical);
 		dock->show();
+	}
+
+	if (!placement.show.empty() && spec.vertical) {
+		QTimer::singleShot(0, panel, [this] { fit(); });
 	}
 
 	std::string id = spec.placed_id;
@@ -244,6 +266,10 @@ void CanvasDock::refresh()
 
 	if (line != nullptr) {
 		line->setVisible(!picture);
+	}
+
+	if (hint != nullptr) {
+		hint->setVisible(picture && bare);
 	}
 }
 

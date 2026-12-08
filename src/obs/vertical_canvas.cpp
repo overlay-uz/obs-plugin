@@ -450,10 +450,24 @@ bool VerticalCanvas::reset(obs_canvas_t *target)
 	return reset_video(target);
 }
 
-/* tell_picture — доку «Вертикаль» холст, пока его канал показывает нашу сцену; в потоке интерфейса. */
+/*
+ * tell_picture — доку «Вертикаль» холст, пока его канал показывает нашу сцену, и есть ли в ней входы
+ * стримера; в потоке интерфейса.
+ *
+ * Заметки:
+ * - Входы читаются из самой сцены (`feeds_in`): после перезапуска OBS настройки сервера ещё нет, а сцена есть.
+ */
 void VerticalCanvas::tell_picture()
 {
 	bool showing = gate() == vertical::Gate::Ready && channel_is_ours(canvas);
+	obs_scene_t *scene = showing ? our_scene(canvas) : nullptr;
+	bool none = scene != nullptr && feeds_in(scene).empty();
+
+	obs_scene_release(scene);
+
+	if (options.feedless) {
+		options.feedless(none);
+	}
 
 	if (options.picture) {
 		options.picture(showing ? canvas : nullptr);
