@@ -4,6 +4,8 @@
 
 #include <functional>
 
+#include "frontend_gate.hpp"
+
 namespace overlay {
 
 /*
@@ -13,6 +15,8 @@ namespace overlay {
  * Заметки:
  * - Холст нужен, только пока флаг открыт, кодировщик основного — видеокарта и включена цель со своей
  *   картинкой: иначе стример не платит ни вторым рендером, ни второй страницей оверлея.
+ * - Холст встаёт только после загрузки OBS и на известном кодировщике (`frontend::picture_allowed`): до неё
+ *   выход эфира спросить нельзя, а неизвестный кодировщик холста не даёт.
  */
 void Streams::start_own_picture(const AppOrigin &origin)
 {
@@ -38,7 +42,10 @@ void Streams::start_own_picture(const AppOrigin &origin)
 
 bool Streams::own_picture_wanted()
 {
-	return own_picture_open(flags_now()) && main_hardware && local::own_picture_wanted(multistream.targets());
+	frontend::MainEncoder encoder = static_cast<frontend::MainEncoder>(main_encoder.load());
+
+	return own_picture_open(flags_now()) && frontend::picture_allowed(frontend_gate(), encoder) &&
+	       local::own_picture_wanted(multistream.targets());
 }
 
 PictureLine Streams::picture_line()

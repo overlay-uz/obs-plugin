@@ -14,6 +14,7 @@
 
 #include "../core/dock_own.hpp"
 #include "../core/overlay.hpp"
+#include "../core/ready_gate.hpp"
 #include "canvas_dock.hpp"
 #include "controls_button.hpp"
 #include "multistream.hpp"
@@ -115,6 +116,7 @@ private:
 	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`
 	std::atomic<bool> own_picture_flag{false}; // флаг комнаты `youtube-canvas`
 	std::atomic<bool> main_hardware{true};     // кодировщик основного выхода — видеокарта или неизвестен
+	std::atomic<int> main_encoder{0};          // `frontend::MainEncoder`: до загрузки OBS — из профиля
 	std::atomic<bool> twitch_linked{false};    // Twitch привязан в панели, из `config.json` и от сервера
 	std::atomic<bool> youtube_linked{false};   // YouTube привязан в панели
 	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем

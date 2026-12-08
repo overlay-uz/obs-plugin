@@ -10,6 +10,7 @@
 #include "../core/frame.hpp"
 #include "../core/overlay.hpp"
 #include "facts.hpp"
+#include "frontend_gate.hpp"
 #include "secret.hpp"
 #include "setup_scene.hpp"
 #include "shot.hpp"
@@ -508,6 +509,8 @@ void App::on_frontend_event(enum obs_frontend_event event, void *param)
 {
 	App *app = static_cast<App *>(param);
 
+	// ворота первыми: к `FINISHED_LOADING` частей выход эфира уже можно спрашивать, к их `EXIT` — уже нельзя
+	take_frontend_event(event);
 	app->streams.on_frontend_event(event);
 
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
@@ -518,12 +521,11 @@ void App::on_frontend_event(enum obs_frontend_event event, void *param)
 		app->follow_moves();
 	}
 
-	if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP) {
+	if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP || event == OBS_FRONTEND_EVENT_EXIT) {
 		app->moves.drop();
 	}
 
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
-		app->moves.drop();
 		app->shut_down();
 	}
 }

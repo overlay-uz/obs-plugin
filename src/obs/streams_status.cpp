@@ -5,16 +5,24 @@
 #include <QCoreApplication>
 
 #include "../core/dock_view.hpp"
+#include "../core/ready_gate.hpp"
+#include "frontend_gate.hpp"
 #include "multistream_output.hpp"
 #include "streams_words.hpp"
 #include "targets_window.hpp"
 
 namespace overlay {
 
-/* detect_main — сервис основного эфира OBS и видеокарта ли его кодировщик; только поток интерфейса. */
+/*
+ * detect_main — сервис основного эфира OBS и видеокарта ли его кодировщик; только поток интерфейса.
+ *
+ * Заметки:
+ * - До конца загрузки OBS выход и сервис не спрашиваются (`frontend_gate`): сервис остаётся прежним, кодировщик
+ *   берётся из профиля, а пустой профиль — неизвестно.
+ */
 void Streams::detect_main()
 {
-	obs_service_t *service = obs_frontend_get_streaming_service();
+	obs_service_t *service = streaming_service();
 	local::ServiceFacts facts;
 
 	if (service != nullptr) {
@@ -26,22 +34,29 @@ void Streams::detect_main()
 		obs_data_release(settings);
 	}
 
-	main_kind = static_cast<int>(local::main_kind_of(facts));
-
-	std::string encoder = main_encoder_id();
-	std::string setting = encoder.empty() ? profile_encoder() : "";
-
-	if (encoder.empty()) {
-		main_hardware = setting.empty() || youtube::is_hardware_setting(setting);
-	} else {
-		main_hardware = youtube::is_hardware(encoder);
+	if (frontend_gate().open()) {
+		main_kind = static_cast<int>(local::main_kind_of(facts));
 	}
+
+	frontend::EncoderAsk ask;
+
+	ask.output = [] {
+		return main_encoder_id();
+	};
+	ask.profile = [] {
+		return profile_encoder();
+	};
+
+	frontend::MainEncoder encoder = frontend::main_encoder(frontend_gate(), ask);
+
+	main_encoder = static_cast<int>(encoder);
+	main_hardware = encoder != frontend::MainEncoder::Software;
 }
 
 /* main_codec — кодек дорожки 0 основного выхода; выхода нет — пусто. */
 std::string Streams::main_codec()
 {
-	obs_output_t *output = obs_frontend_get_streaming_output();
+	obs_output_t *output = streaming_output();
 	obs_encoder_t *encoder = output != nullptr ? obs_output_get_video_encoder2(output, 0) : nullptr;
 	const char *codec = encoder != nullptr ? obs_encoder_get_codec(encoder) : nullptr;
 	std::string text = codec != nullptr ? codec : "";
@@ -54,7 +69,7 @@ std::string Streams::main_codec()
 /* sample_main — кбит/с и потерянные кадры основного эфира для секции, раз в 10 с. */
 void Streams::sample_main()
 {
-	obs_output_t *output = obs_frontend_get_streaming_output();
+	obs_output_t *output = streaming_output();
 	bool live = output != nullptr && obs_output_active(output);
 
 	if (live) {

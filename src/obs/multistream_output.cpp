@@ -9,6 +9,8 @@
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
 
+#include "frontend_gate.hpp"
+
 namespace overlay {
 
 namespace {
@@ -141,7 +143,7 @@ obs_service_t *service_of(const stream::Target &target)
 Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video)
 {
 	Encoders encoders;
-	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_output_t *streaming = streaming_output();
 
 	if (streaming == nullptr) {
 		return encoders;
@@ -176,7 +178,7 @@ Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video)
 Encoders picture_encoders(video_t *picture_video)
 {
 	Encoders encoders;
-	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_output_t *streaming = streaming_output();
 	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
 
 	if (first != nullptr && picture_video != nullptr) {
@@ -195,7 +197,7 @@ Encoders picture_encoders(video_t *picture_video)
 
 bool main_encoder_scaled()
 {
-	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_output_t *streaming = streaming_output();
 	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
 	bool scaled = first != nullptr && obs_encoder_scaling_enabled(first);
 
@@ -206,7 +208,7 @@ bool main_encoder_scaled()
 
 std::string main_encoder_id()
 {
-	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_output_t *streaming = streaming_output();
 	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
 	const char *id = first != nullptr ? obs_encoder_get_id(first) : nullptr;
 	std::string text = id != nullptr ? id : "";

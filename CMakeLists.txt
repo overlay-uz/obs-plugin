@@ -68,6 +68,7 @@ target_sources(
     src/core/overlay.cpp
     src/core/preview_fit.cpp
     src/core/queue.cpp
+    src/core/ready_gate.cpp
     src/core/refusals.cpp
     src/core/room_flags.cpp
     src/core/room_links.cpp
@@ -94,6 +95,7 @@ target_sources(
     src/obs/dual_format.cpp
     src/obs/facts.cpp
     src/obs/fold_arrow.cpp
+    src/obs/frontend_gate.cpp
     src/obs/link.cpp
     src/obs/meter.cpp
     src/obs/moves.cpp

@@ -8,6 +8,7 @@
 #include <util/config-file.h>
 
 #include "../core/frame.hpp"
+#include "frontend_gate.hpp"
 
 namespace overlay {
 
@@ -22,7 +23,7 @@ const char *const OWN_KEY = "DualFormatOwn";
 
 bool has_configuration_url()
 {
-	obs_service_t *service = obs_frontend_get_streaming_service();
+	obs_service_t *service = streaming_service();
 
 	if (service == nullptr) {
 		return false;

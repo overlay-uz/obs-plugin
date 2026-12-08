@@ -4,6 +4,38 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.7.1
+
+What changed since 0.6.8 (0.6.9 and 0.7.0 were never published).
+
+- **OBS starts again.** 0.7.0 asked OBS for its stream output while OBS was still loading, and OBS 33 closed at start.
+  The plugin now waits until OBS has finished loading before it reads the stream's output or service.
+- **An own picture for YouTube, in testing.** When you multistream to Twitch and YouTube, Twitch's rules hide
+  everything from YouTube in your main picture. A YouTube 16:9 platform in «Multistream & Vertical» can now get its
+  «Own picture»: a second render of your scene where the overlay also shows YouTube's chat and events, encoded on your
+  graphics card at the main stream's bitrate. If OBS rescales your output, or the graphics card refuses, YouTube gets
+  the shared picture as before. A new dock, «overlay.uz · YouTube», shows that picture.
+- **The vertical in its own dock, in testing.** The dock «overlay.uz · Vertical» shows the finished frame of the
+  vertical canvas, the one your 9:16 platforms and Twitch Dual Format receive, without drawing the scene a second time.
+
+Both docks appear only in accounts where overlay.uz has opened them; for everyone else nothing changes but the fix.
+
+### Русский
+
+Что изменилось с 0.6.8 (0.6.9 и 0.7.0 не выходили).
+
+- **OBS снова запускается.** 0.7.0 спрашивала у OBS выход эфира, пока OBS ещё загружался, и OBS 33 закрывался на
+  старте. Теперь плагин читает выход и сервис эфира только после того, как OBS загрузился.
+- **Своя картинка для YouTube — на проверке.** Когда вы ведёте эфир на Twitch и YouTube разом, правила Twitch прячут из
+  основной картинки всё, что пришло с YouTube. Площадка YouTube 16:9 в окне «Мультистрим и вертикаль» теперь может
+  получить «Свою картинку»: вторую отрисовку сцены, где оверлей показывает и чат с событиями YouTube, с кодированием на
+  видеокарте и битрейтом основного эфира. Если OBS масштабирует выход или видеокарта отказала, YouTube получает общую
+  картинку, как раньше. Новый док «overlay.uz · YouTube» показывает эту картинку.
+- **Вертикаль в своём доке — на проверке.** Док «overlay.uz · Вертикаль» показывает готовый кадр вертикального холста —
+  тот, что получают площадки 9:16 и двойной формат Twitch, — без второй отрисовки сцены.
+
+Оба дока появляются только в аккаунтах, где overlay.uz их открыл; у остальных меняется только исправление.
+
 ## 0.7.0
 
 What changed since 0.6.8 (0.6.9 was never published).
