@@ -6,6 +6,7 @@
 
 #include "../core/multistream_plan.hpp"
 #include "../core/stream_target.hpp"
+#include "../core/youtube_canvas.hpp"
 
 namespace overlay {
 
@@ -28,6 +29,27 @@ struct Encoders {
  *   уничтожает свои кодировщики при остановке эфира, а `canvas_video` меняет сброс видео OBS.
  */
 Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video);
+
+/*
+ * picture_encoders — кодировщики своей картинки YouTube: свой видеокодировщик того же типа и с
+ * настройками и битрейтом основного на видео холста «Overlay · YouTube», звук — основного выхода.
+ *
+ * Заметки:
+ * - Битрейт — как у основного: YouTube и так получал поток этого битрейта, отдача не растёт.
+ */
+Encoders picture_encoders(video_t *picture_video);
+
+/* main_encoder_scaled — масштабирует ли видеокодировщик основного выхода (дорожка 0) вывод сам. */
+bool main_encoder_scaled();
+
+/* main_encoder_id — id видеокодировщика основного выхода (дорожки 0); выхода нет — пусто. */
+std::string main_encoder_id();
+
+/* profile_encoder — кодировщик эфира из профиля OBS (id расширенного режима или слово простого); нет — пусто. */
+std::string profile_encoder();
+
+/* nvenc_active — сколько кодировщиков NVENC идёт сейчас: их сессий 12 на систему. */
+int nvenc_active();
 
 /* Output — выход цели и его сервис; ключ живёт только в настройках сервиса OBS. */
 struct Output {

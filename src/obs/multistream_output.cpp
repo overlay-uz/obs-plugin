@@ -31,20 +31,48 @@ std::vector<const void *> track_videos(obs_output_t *streaming)
 	return videos;
 }
 
-/* own_encoder — свой кодировщик вертикали: тип и настройки основного, битрейт по `own_bitrate`. */
-obs_encoder_t *own_encoder(obs_encoder_t *main_video, video_t *canvas_video)
+/*
+ * follow_format — делитель кадров, формат, цвет и диапазон основного кодировщика: OBS ставит их кодировщику эфира
+ * вне его настроек (дорожки улучшенного вещания).
+ *
+ * Заметки:
+ * - Масштаб и вид масштабирования не берутся: под них libobs строит смесь на виде холста и не всегда её
+ *   освобождает. Масштабированный эфир своей картинки не получает (`youtube::Refusal::Scaling`).
+ */
+void follow_format(obs_encoder_t *own, obs_encoder_t *main_video)
+{
+	if (obs_encoder_get_frame_rate_divisor(main_video) > 1) {
+		obs_encoder_set_frame_rate_divisor(own, obs_encoder_get_frame_rate_divisor(main_video));
+	}
+
+	obs_encoder_set_preferred_video_format(own, obs_encoder_get_preferred_video_format(main_video));
+	obs_encoder_set_preferred_color_space(own, obs_encoder_get_preferred_color_space(main_video));
+	obs_encoder_set_preferred_range(own, obs_encoder_get_preferred_range(main_video));
+}
+
+/*
+ * own_encoder — свой кодировщик холста: тип и настройки основного; у вертикали (`capped`) битрейт по
+ * `own_bitrate`, у своей картинки YouTube — как у основного.
+ */
+obs_encoder_t *own_encoder(obs_encoder_t *main_video, video_t *canvas_video, bool capped)
 {
 	obs_data_t *main_settings = obs_encoder_get_settings(main_video);
 	obs_data_t *settings = obs_data_create_from_json(obs_data_get_json(main_settings));
-	int bitrate = multistream::own_bitrate(static_cast<int>(obs_data_get_int(main_settings, "bitrate")));
+	int main_kbps = static_cast<int>(obs_data_get_int(main_settings, "bitrate"));
+	const char *name = capped ? "overlay-uz vertical" : "overlay-uz youtube";
 
-	obs_data_set_int(settings, "bitrate", bitrate);
+	if (capped) {
+		obs_data_set_int(settings, "bitrate", multistream::own_bitrate(main_kbps));
+	}
 
-	obs_encoder_t *own =
-		obs_video_encoder_create(obs_encoder_get_id(main_video), "overlay-uz vertical", settings, nullptr);
+	obs_encoder_t *own = obs_video_encoder_create(obs_encoder_get_id(main_video), name, settings, nullptr);
 
 	obs_data_release(settings);
 	obs_data_release(main_settings);
+
+	if (own != nullptr && !capped) {
+		follow_format(own, main_video);
+	}
 
 	if (own != nullptr) {
 		obs_encoder_set_video(own, canvas_video);
@@ -133,7 +161,7 @@ Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video)
 	if (pick.kind == multistream::PickKind::Track) {
 		encoders.video = obs_encoder_get_ref(obs_output_get_video_encoder2(streaming, pick.index));
 	} else if (pick.kind == multistream::PickKind::Own && first != nullptr) {
-		encoders.own = own_encoder(first, canvas_video);
+		encoders.own = own_encoder(first, canvas_video, true);
 		encoders.video = encoders.own;
 	}
 
@@ -143,6 +171,83 @@ Encoders pick_encoders(stream::Canvas canvas, video_t *canvas_video)
 	obs_output_release(streaming);
 
 	return encoders;
+}
+
+Encoders picture_encoders(video_t *picture_video)
+{
+	Encoders encoders;
+	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
+
+	if (first != nullptr && picture_video != nullptr) {
+		encoders.audio = obs_encoder_get_ref(obs_output_get_audio_encoder(streaming, 0));
+		encoders.own = own_encoder(first, picture_video, false);
+		encoders.video = encoders.own;
+	}
+
+	const char *codec = encoders.video != nullptr ? obs_encoder_get_codec(encoders.video) : nullptr;
+
+	encoders.codec = codec != nullptr ? codec : "";
+	obs_output_release(streaming);
+
+	return encoders;
+}
+
+bool main_encoder_scaled()
+{
+	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
+	bool scaled = first != nullptr && obs_encoder_scaling_enabled(first);
+
+	obs_output_release(streaming);
+
+	return scaled;
+}
+
+std::string main_encoder_id()
+{
+	obs_output_t *streaming = obs_frontend_get_streaming_output();
+	obs_encoder_t *first = streaming != nullptr ? obs_output_get_video_encoder2(streaming, 0) : nullptr;
+	const char *id = first != nullptr ? obs_encoder_get_id(first) : nullptr;
+	std::string text = id != nullptr ? id : "";
+
+	obs_output_release(streaming);
+
+	return text;
+}
+
+std::string profile_encoder()
+{
+	config_t *profile = obs_frontend_get_profile_config();
+
+	if (profile == nullptr) {
+		return "";
+	}
+
+	const char *mode = config_get_string(profile, "Output", "Mode");
+	bool advanced = mode != nullptr && std::string(mode) == "Advanced";
+	const char *word = advanced ? config_get_string(profile, "AdvOut", "Encoder")
+				    : config_get_string(profile, "SimpleOutput", "StreamEncoder");
+
+	return word != nullptr ? word : "";
+}
+
+int nvenc_active()
+{
+	int count = 0;
+
+	obs_enum_encoders(
+		[](void *param, obs_encoder_t *encoder) {
+			const char *id = obs_encoder_get_id(encoder);
+			bool counted = obs_encoder_active(encoder) && id != nullptr && youtube::is_nvenc(id);
+
+			*static_cast<int *>(param) += counted ? 1 : 0;
+
+			return true;
+		},
+		&count);
+
+	return count;
 }
 
 Output make_output(const stream::Target &target, const Encoders &encoders)

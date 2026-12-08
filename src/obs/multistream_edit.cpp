@@ -55,6 +55,7 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 	after.url = local::stored_url(form);
 	after.canvas = form.canvas;
 	after.enabled = form.enabled;
+	after.own_picture = form.own_picture && local::fits_picture(form.platform, form.canvas);
 	after.sealed_key = sealed.empty() ? before.sealed_key : sealed;
 	after.hint = sealed.empty() ? before.hint : local::hint_of(form.key);
 

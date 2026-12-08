@@ -103,6 +103,8 @@ StoredTarget read_target(const json &item)
 	target.enabled = !item.contains("enabled") || !item["enabled"].is_boolean() || item["enabled"].get<bool>();
 	target.sealed_key = json_text(item, "key");
 	target.hint = json_text(item, "hint");
+	target.own_picture = item.contains("ownPicture") && item["ownPicture"].is_boolean() &&
+			     item["ownPicture"].get<bool>() && fits_picture(target.platform, target.canvas);
 
 	return target;
 }
@@ -116,6 +118,26 @@ bool is_whole(const StoredTarget &target)
 
 	return stream::is_id(target.id) && url_fits && twitch_main && !target.sealed_key.empty() &&
 	       is_name(target.name) && target.hint.size() <= HINT_LENGTH;
+}
+
+/* keep_picture — своя картинка строки: `own` или `fallback` у YouTube 16:9, причина — знакомым словом. */
+void keep_picture(const json &given, json &kept)
+{
+	std::string picture = json_text(given, "picture");
+	std::string code = json_text(given, "pictureCode");
+	bool fits = json_text(given, "platform") == "youtube" && json_text(given, "canvas") == "main";
+	bool known = code == "software" || code == "scaling" || code == "sessions" || code == "encoder" ||
+		     code == "canvas";
+
+	if (!fits || (picture != "own" && picture != "fallback")) {
+		return;
+	}
+
+	kept["picture"] = picture;
+
+	if (picture == "fallback" && known) {
+		kept["pictureCode"] = code;
+	}
 }
 
 /* clean_row — строка цели только из своих полей; кривая — null. */
@@ -148,10 +170,28 @@ json clean_row(const json &given)
 		kept["code"] = given["code"];
 	}
 
+	keep_picture(given, kept);
+
 	return kept;
 }
 
 } // namespace
+
+bool fits_picture(stream::Platform platform, stream::Canvas canvas)
+{
+	return platform == stream::Platform::YouTube && canvas == stream::Canvas::Main;
+}
+
+bool wants_picture(const StoredTarget &target)
+{
+	return target.own_picture && fits_picture(target.platform, target.canvas);
+}
+
+bool own_picture_wanted(const std::vector<StoredTarget> &targets)
+{
+	return std::any_of(targets.begin(), targets.end(),
+			   [](const StoredTarget &target) { return target.enabled && wants_picture(target); });
+}
 
 bool canvas_wanted(const std::vector<StoredTarget> &targets, bool own_dual_format)
 {
@@ -246,7 +286,7 @@ json targets_json(const std::vector<StoredTarget> &targets)
 			{"id", target.id},           {"platform", stream::platform_word(target.platform)},
 			{"name", target.name},       {"canvas", stream::canvas_word(target.canvas)},
 			{"enabled", target.enabled}, {"key", target.sealed_key},
-			{"hint", target.hint},
+			{"hint", target.hint},       {"ownPicture", wants_picture(target)},
 		};
 
 		if (target.platform != stream::Platform::YouTube) {
@@ -268,6 +308,7 @@ stream::Target target_of(const StoredTarget &stored, const std::string &key)
 	target.url = stored.platform == stream::Platform::YouTube ? stream::YOUTUBE_URL : stored.url;
 	target.key = key;
 	target.canvas = stored.canvas;
+	target.own_picture = wants_picture(stored);
 
 	return target;
 }
@@ -342,6 +383,26 @@ const char *code_word(int code)
 	return "";
 }
 
+namespace {
+
+/* put_picture — своя картинка цели на провод: только заказанная, причина — только у уступившей. */
+void put_picture(const Live &live, json &item)
+{
+	std::string refusal = youtube::refusal_word(live.refusal);
+
+	if (live.picture == youtube::Picture::None) {
+		return;
+	}
+
+	item["picture"] = youtube::picture_word(live.picture);
+
+	if (live.picture == youtube::Picture::Fallback && !refusal.empty()) {
+		item["pictureCode"] = refusal;
+	}
+}
+
+} // namespace
+
 std::string state_data(const StateInput &input)
 {
 	json targets = json::array();
@@ -366,6 +427,7 @@ std::string state_data(const StateInput &input)
 			item["code"] = code;
 		}
 
+		put_picture(row.live, item);
 		targets.push_back(item);
 		stored.push_back(row.target);
 	}
@@ -376,6 +438,7 @@ std::string state_data(const StateInput &input)
 		{"youtubeVerticalAlone", youtube_vertical_alone(stored)},
 		{"main", main_word(input.main)},
 		{"verticalWanted", input.vertical_wanted},
+		{"youtubeCanvas", {{"state", youtube::canvas_word(input.youtube_canvas)}}},
 	};
 
 	return data.dump();
@@ -416,6 +479,11 @@ std::string clean_state(const std::string &data)
 		{"targets", targets}, {"dualFormat", {{"on", *dual_on}}}, {"youtubeVerticalAlone", *alone},
 		{"main", main},       {"verticalWanted", *wanted},
 	};
+	std::string canvas = json_text(given.value("youtubeCanvas", json::object()), "state");
+
+	if (canvas == "none" || canvas == "ready" || canvas == "partial") {
+		kept["youtubeCanvas"] = {{"state", canvas}};
+	}
 
 	return kept.dump();
 }

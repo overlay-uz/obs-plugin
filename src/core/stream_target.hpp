@@ -38,6 +38,7 @@ struct Target {
 	std::string url;
 	std::string key;
 	Canvas canvas = Canvas::Main;
+	bool own_picture = false; // своя картинка YouTube: холст «Overlay · YouTube» и свой кодировщик
 };
 
 /* is_key — печатный ASCII без пробелов, от 1 до 512 байт. */

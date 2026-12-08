@@ -12,7 +12,7 @@ namespace overlay {
  * Заметки:
  * - Новое поведение стоит за флагом комнаты (правило корня «Room flags»): пока сервер не открыл
  *   `multistream`, кнопки «Мультистрим и вертикаль» в «Управлении» нет и цели не стартуют; без `vertical` нет двойного формата,
- *   без `vertical-preview` — дока «Вертикаль».
+ *   без `vertical-preview` — дока «Вертикаль», без `youtube-canvas` — своей картинки YouTube и её дока.
  * - Флаги лежат в `config.json` и переживают перезапуск: открытая комната стартует свои цели и без
  *   связи с сервером. Отвязка их закрывает.
  */
@@ -24,6 +24,7 @@ struct RoomFlags {
 	bool multistream = false;
 	bool vertical = false;
 	bool vertical_preview = false; // `verticalPreview`: док «overlay.uz · Вертикаль»
+	bool youtube_canvas = false;   // `youtubeCanvas`: своя картинка для YouTube и её док
 };
 
 /* read_room_flags — флаги из объекта; чужие поля не читаются. */
@@ -52,5 +53,11 @@ bool adds_tools_item(const RoomFlags &flags, bool added);
 
 /* preview_docked — есть ли док «overlay.uz · Вертикаль»: только при открытом `vertical-preview`. */
 bool preview_docked(const RoomFlags &flags);
+
+/*
+ * own_picture_open — есть ли своя картинка для YouTube: галочка в окне, холст «Overlay · YouTube» и его
+ * док — только при открытом `youtube-canvas` вместе с `multistream`.
+ */
+bool own_picture_open(const RoomFlags &flags);
 
 } // namespace overlay

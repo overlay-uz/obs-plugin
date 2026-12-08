@@ -75,6 +75,12 @@ void hook(Running *running, bool on)
 	}
 }
 
+/* started_own — шла ли со своей картинки цель, что не стартовала: тогда она стартует с общей. */
+bool started_own(const std::vector<std::unique_ptr<Running>> &failed)
+{
+	return std::any_of(failed.begin(), failed.end(), [](const std::unique_ptr<Running> &one) { return one->own; });
+}
+
 /* drop — отписать, погасить сразу и отпустить; цель уже вынута из списка. */
 void drop(Running &running, bool force)
 {
@@ -152,6 +158,7 @@ void Multistream::start_on_air()
 		std::lock_guard<std::mutex> lock(mutex);
 
 		codes.clear();
+		picture_notes.clear();
 	}
 
 	for (const std::string &id : local::on_air_ids(list)) {
@@ -234,7 +241,7 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 		return multistream::start_step(facts);
 	}
 
-	Encoders encoders = pick_encoders(target.canvas, canvas_video);
+	Encoders encoders = encoders_for(target, canvas_video);
 
 	facts.codec_fits = stream::codec_fits(target.platform, encoders.codec);
 
@@ -259,6 +266,7 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 	fresh->id = target.id;
 	fresh->name = stream::shown_name(target);
 	fresh->canvas = target.canvas;
+	fresh->own = encoders.own != nullptr && target.own_picture;
 	fresh->output = make_output(target, encoders);
 	release_borrowed(encoders);
 
@@ -292,7 +300,7 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 		drop(*one, false);
 	}
 
-	return multistream::Result::Failed;
+	return started_own(failed) ? start_shared(target) : multistream::Result::Failed;
 }
 
 /* stop_one — погасить цель сразу и отпустить: правка в эфире перезапускает её тут же. */
@@ -327,6 +335,8 @@ void Multistream::stop_all(bool now)
 		std::lock_guard<std::mutex> lock(mutex);
 
 		for (auto &entry : running) {
+			entry.second->asked = true;
+
 			if (multistream::is_going(entry.second->state)) {
 				outputs.push_back(obs_output_get_ref(entry.second->output.output));
 			}
@@ -407,6 +417,7 @@ std::vector<local::Row> Multistream::rows()
 		row.live.code = code != codes.end() ? code->second : 0;
 		row.live.main_stream = local::is_main_target(target, main);
 		row.live.unlinked = missing_link(target.platform, target.url, links).has_value();
+		picture_live(target, row.live);
 		rows.push_back(row);
 	}
 
@@ -444,6 +455,10 @@ void Multistream::release_stopped(Running *stopped)
 
 	for (std::unique_ptr<Running> &one : taken) {
 		drop(*one, false);
+	}
+
+	for (std::unique_ptr<Running> &one : taken) {
+		restart_shared(one->own && !one->asked ? one->id : "");
 	}
 
 	tell();

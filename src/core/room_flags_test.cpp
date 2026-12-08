@@ -93,3 +93,17 @@ OVERLAY_TEST(PreviewDockStandsOnlyForAnOpenPreviewFlag)
 	CHECK(!overlay::preview_docked(vertical_only));
 	CHECK(!overlay::preview_docked(overlay::read_room_flags({{"verticalPreview", 1}})));
 }
+
+OVERLAY_TEST(TheOwnYoutubePictureOpensOnlyWithMultistream)
+{
+	overlay::RoomFlags flags = overlay::read_room_flags({{"youtubeCanvas", true}});
+
+	CHECK(flags.youtube_canvas);
+	CHECK(!overlay::own_picture_open(flags));
+
+	flags.multistream = true;
+
+	CHECK(overlay::own_picture_open(flags));
+	CHECK(overlay::room_flags_json(flags)["youtubeCanvas"] == true);
+	CHECK(!overlay::read_room_flags(nlohmann::json::object()).youtube_canvas);
+}

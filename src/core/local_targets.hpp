@@ -9,6 +9,7 @@
 
 #include "multistream_plan.hpp"
 #include "stream_target.hpp"
+#include "youtube_canvas.hpp"
 
 namespace overlay::local {
 
@@ -53,6 +54,7 @@ struct StoredTarget {
 	bool enabled = true;
 	std::string sealed_key;
 	std::string hint;
+	bool own_picture = false; // своя картинка YouTube: только у YouTube 16:9
 };
 
 /* TargetForm — что стример ввёл в окне; пустой ключ при правке — прежний. */
@@ -63,7 +65,23 @@ struct TargetForm {
 	std::string key;
 	stream::Canvas canvas = stream::Canvas::Main;
 	bool enabled = true;
+	bool own_picture = false;
 };
+
+/* fits_picture — может ли цель взять свою картинку: только YouTube 16:9. */
+bool fits_picture(stream::Platform platform, stream::Canvas canvas);
+
+/* wants_picture — заказана ли своя картинка у цели, и годится ли цель под неё. */
+bool wants_picture(const StoredTarget &target);
+
+/*
+ * own_picture_wanted — нужен ли холст «Overlay · YouTube»: включена цель со своей картинкой.
+ *
+ * Заметки:
+ * - Холст и его вторая страница оверлея живут, только пока он нужен: стример без своей картинки за них
+ *   не платит.
+ */
+bool own_picture_wanted(const std::vector<StoredTarget> &targets);
 
 /*
  * is_main_target — цель на той же площадке и холсте, что основной эфир: она не стартует, окно пишет «это ваш
@@ -140,8 +158,10 @@ struct Live {
 	multistream::State state = multistream::State::Stopped;
 	int code = 0;
 	int kbps = -1;
-	bool main_stream = false; // цель на площадке и холсте основного эфира: она не стартует
-	bool unlinked = false;    // площадка цели не привязана в панели: цель не стартует
+	bool main_stream = false;                          // цель на площадке и холсте основного эфира: она не стартует
+	bool unlinked = false;                             // площадка цели не привязана в панели: цель не стартует
+	youtube::Picture picture = youtube::Picture::None; // своя картинка: идёт, уступила или не заказана
+	youtube::Refusal refusal = youtube::Refusal::None; // почему уступила
 };
 
 /*
@@ -164,7 +184,8 @@ struct StateInput {
 	std::vector<Row> rows;
 	bool dual_format = false;
 	MainKind main = MainKind::Custom;
-	bool vertical_wanted = false; // нужен холст: цель 9:16 или двойной формат, включённый или заказанный
+	bool vertical_wanted = false;        // нужен холст: цель 9:16 или двойной формат, включённый или заказанный
+	youtube::CanvasFacts youtube_canvas; // холст своей картинки YouTube
 };
 
 /*
@@ -173,6 +194,8 @@ struct StateInput {
  *
  * Заметки:
  * - `verticalWanted` без холста — знак серверу поставить вертикаль самому (`OverlayVerticalSetup`).
+ * - `youtubeCanvas` и `picture` цели — своя картинка YouTube: их наличие говорит серверу, что плагин её
+ *   умеет.
  */
 std::string state_data(const StateInput &input);
 

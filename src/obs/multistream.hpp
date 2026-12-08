@@ -26,6 +26,9 @@ struct MultistreamOptions {
 	std::function<video_t *()> vertical_video; // из потока интерфейса; пусто — холста вертикали нет
 	std::function<bool()> allowed;             // комната открыла `multistream`: иначе цели не стартуют
 	std::function<RoomLinks()> links;          // площадки, привязанные в панели: без привязки цель не стартует
+	std::function<video_t *()> youtube_video;  // из потока интерфейса: видео холста своей картинки; пусто — нет
+	std::function<bool()> own_picture_open;    // комната открыла `youtube-canvas`
+	std::function<bool()> main_hardware;       // основной кодировщик — видеокарта (или ещё неизвестен)
 };
 
 /*
@@ -88,6 +91,8 @@ public:
 		multistream::State state = multistream::State::Starting;
 		multistream::KbpsMeter meter;
 		int kbps = -1;
+		bool own = false;   // идёт со своей картинки YouTube на своём кодировщике
+		bool asked = false; // плагин сам велел ей остановиться: конец эфира, смена профиля
 	};
 
 	/* on_signal — сигнал выхода цели из потока libobs. */
@@ -96,9 +101,26 @@ public:
 	/* release_stopped — отпустить остановленный выход; из задачи потока интерфейса. */
 	void release_stopped(Running *running);
 
+	/*
+	 * going_own — держит ли холст цель своей картинки: от старта до `release_stopped`, ведь libobs отпускает
+	 * кодировщик позже сигнала `stop`. Холст тогда не пересоздаётся.
+	 */
+	bool going_own();
+
 private:
+	/* PictureNote — чем кончилась своя картинка цели в этом эфире. */
+	struct PictureNote {
+		youtube::Picture picture = youtube::Picture::None;
+		youtube::Refusal refusal = youtube::Refusal::None;
+	};
+
 	void start_stored(const local::StoredTarget &target);
 	multistream::Result start_one(const stream::Target &target);
+	Encoders encoders_for(const stream::Target &target, video_t *canvas_video);
+	multistream::Result start_shared(const stream::Target &target);
+	void restart_shared(const std::string &id);
+	void note_picture(const std::string &id, PictureNote note);
+	void picture_live(const local::StoredTarget &target, local::Live &live);
 	void stop_one(const std::string &id);
 	std::vector<std::unique_ptr<Running>> take(const std::function<bool(const Running &running)> &which);
 	void note_code(const std::string &id, int code);
@@ -111,9 +133,10 @@ private:
 	MultistreamOptions options;
 	std::mutex mutex;
 	std::map<std::string, std::unique_ptr<Running>> running;
-	std::map<std::string, int> codes;  // код `OBS_OUTPUT_*` последнего отказа или падения цели
-	std::atomic<bool> air_open{false}; // основной эфир: от `STREAMING_STARTED` до `STOPPING`
-	std::atomic<bool> exiting{false};  // OBS выходит: новых выходов нет
+	std::map<std::string, int> codes;                 // код `OBS_OUTPUT_*` последнего отказа или падения цели
+	std::map<std::string, PictureNote> picture_notes; // своя картинка цели в этом эфире
+	std::atomic<bool> air_open{false};                // основной эфир: от `STREAMING_STARTED` до `STOPPING`
+	std::atomic<bool> exiting{false};                 // OBS выходит: новых выходов нет
 	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true); // для задач в очереди
 };
 

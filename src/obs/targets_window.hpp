@@ -22,6 +22,12 @@ struct DualLine {
 	bool shown = false;       // флаг комнаты `vertical` открыт или есть что выключить
 };
 
+/* PictureLine — своя картинка YouTube для окна: видна ли (флаг `youtube-canvas`) и кодирует ли видеокарта. */
+struct PictureLine {
+	bool shown = false;
+	bool hardware = true;
+};
+
 /* TargetsActions — что окно просит у плагина; всё — из потока интерфейса. */
 struct TargetsActions {
 	std::function<std::vector<local::StoredTarget>()> list;
@@ -36,6 +42,7 @@ struct TargetsActions {
 	std::function<std::vector<stream::ServerItem>()> twitch_servers; // серверы Twitch из OBS
 	std::function<RoomLinks()> links;                                // площадки, привязанные в панели
 	std::function<void()> connect;                                   // «Подключить в панели»: страница в браузере
+	std::function<PictureLine()> picture;                            // своя картинка YouTube для окна правки
 };
 
 /*

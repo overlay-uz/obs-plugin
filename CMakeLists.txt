@@ -78,6 +78,7 @@ target_sources(
     src/core/vertical.cpp
     src/core/vertical_requests.cpp
     src/core/whitelist.cpp
+    src/core/youtube_canvas.cpp
     src/obs/app.cpp
     src/obs/canvas_dock.cpp
     src/obs/controls_button.cpp
@@ -99,6 +100,7 @@ target_sources(
     src/obs/multistream.cpp
     src/obs/multistream_edit.cpp
     src/obs/multistream_output.cpp
+    src/obs/multistream_picture.cpp
     src/obs/pairing.cpp
     src/obs/preview_display.cpp
     src/obs/program_facts.cpp
@@ -108,13 +110,18 @@ target_sources(
     src/obs/socket.cpp
     src/obs/store.cpp
     src/obs/streams.cpp
+    src/obs/streams_picture.cpp
+    src/obs/streams_status.cpp
     src/obs/streams_words.cpp
+    src/obs/target_form.cpp
     src/obs/targets_window.cpp
     src/obs/ui_call.cpp
     src/obs/vertical_canvas.cpp
     src/obs/vertical_scene.cpp
     src/obs/websocket.cpp
     src/obs/worker.cpp
+    src/obs/youtube_canvas.cpp
+    src/obs/youtube_twin.cpp
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

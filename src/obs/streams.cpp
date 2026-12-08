@@ -100,10 +100,20 @@ void Streams::start(StreamsOptions options)
 		canvas_ready();
 	};
 	vertical_options.picture = std::bind(&CanvasDock::show, &preview, std::placeholders::_1);
+	multistream_options.youtube_video = [this] {
+		return youtube.video();
+	};
+	multistream_options.own_picture_open = [this] {
+		return own_picture_open(flags_now());
+	};
+	multistream_options.main_hardware = [this] {
+		return main_hardware.load();
+	};
 
 	multistream.start(std::move(multistream_options));
 	vertical.start(std::move(vertical_options));
 	preview.start(store, preview_docked(store.config().room_flags));
+	start_own_picture(options.origin);
 
 	QTimer *timer = new QTimer(static_cast<QWidget *>(obs_frontend_get_main_window()));
 
@@ -139,6 +149,7 @@ RoomFlags Streams::flags_now()
 
 	flags.multistream = multistream_open;
 	flags.vertical = vertical_open;
+	flags.youtube_canvas = own_picture_flag;
 
 	return flags;
 }
@@ -166,7 +177,10 @@ void Streams::take_room_flags(const RoomFlags &flags)
 
 	multistream_open = flags.multistream;
 	vertical_open = flags.vertical;
+	own_picture_flag = flags.youtube_canvas;
 	preview.allow(preview_docked(flags));
+	youtube_preview.allow(own_picture_open(flags));
+	QMetaObject::invokeMethod(qApp, [this] { youtube.refresh(); }, Qt::QueuedConnection);
 
 	if (adds_tools_item(flags, tools_added.load())) {
 		QMetaObject::invokeMethod(qApp, [this] { add_tools_item(); }, Qt::QueuedConnection);
@@ -199,7 +213,11 @@ void Streams::open_window()
 	actions.remove = [this](const std::string &id) {
 		multistream.remove(id);
 		vertical.refresh_wanted();
+		youtube.refresh();
 		tell_state();
+	};
+	actions.picture = [this] {
+		return picture_line();
 	};
 	actions.main = [this] {
 		return static_cast<local::MainKind>(main_kind.load());
@@ -236,6 +254,7 @@ std::string Streams::save_target(const std::string &id, const local::TargetForm 
 	std::string refusal = multistream.save(id, form);
 
 	vertical.refresh_wanted();
+	youtube.refresh();
 	tell_state();
 
 	return refusal;
@@ -284,102 +303,6 @@ bool Streams::wanted_now()
 	return local::canvas_wanted(multistream.targets(), own_dual || dual_asked);
 }
 
-/* detect_main — сервис основного эфира OBS; только поток интерфейса. */
-void Streams::detect_main()
-{
-	obs_service_t *service = obs_frontend_get_streaming_service();
-	local::ServiceFacts facts;
-
-	if (service != nullptr) {
-		obs_data_t *settings = obs_service_get_settings(service);
-
-		facts.id = obs_service_get_id(service);
-		facts.name = obs_data_get_string(settings, "service");
-		facts.server = obs_data_get_string(settings, "server");
-		obs_data_release(settings);
-	}
-
-	main_kind = static_cast<int>(local::main_kind_of(facts));
-}
-
-/* main_codec — кодек дорожки 0 основного выхода; выхода нет — пусто. */
-std::string Streams::main_codec()
-{
-	obs_output_t *output = obs_frontend_get_streaming_output();
-	obs_encoder_t *encoder = output != nullptr ? obs_output_get_video_encoder2(output, 0) : nullptr;
-	const char *codec = encoder != nullptr ? obs_encoder_get_codec(encoder) : nullptr;
-	std::string text = codec != nullptr ? codec : "";
-
-	obs_output_release(output);
-
-	return text;
-}
-
-/* sample_main — кбит/с и потерянные кадры основного эфира для секции, раз в 10 с. */
-void Streams::sample_main()
-{
-	obs_output_t *output = obs_frontend_get_streaming_output();
-	bool live = output != nullptr && obs_output_active(output);
-
-	if (live) {
-		int kbps = main_meter.sample(obs_output_get_total_bytes(output), Clock::now());
-		int total = obs_output_get_total_frames(output);
-		int dropped = obs_output_get_frames_dropped(output);
-
-		main_kbps = kbps >= 0 ? kbps : main_kbps.load();
-		main_dropped = total > 0 ? dropped * 1000 / total : 0;
-	} else {
-		main_meter = multistream::KbpsMeter();
-		main_kbps = -1;
-	}
-
-	obs_output_release(output);
-	tell_state();
-}
-
-/* show_section — строки своей секции дока словами плагина. */
-void Streams::show_section(const local::StateInput &input)
-{
-	local::MainLine main;
-
-	main.name = main_name(input.main);
-	main.live = obs_frontend_streaming_active();
-	main.kbps = main_kbps;
-
-	std::vector<dock::OwnLine> lines =
-		section_lines(local::section_rows(main, input.rows, input.dual_format), main_dropped);
-	std::optional<stream::Platform> unlinked = live_unlinked(input.rows);
-
-	if (unlinked.has_value()) {
-		lines.push_back(unlinked_line(*unlinked));
-	}
-
-	{
-		std::lock_guard<std::mutex> lock(lines_mutex);
-
-		last_lines = std::move(lines);
-	}
-
-	post_lines();
-	QMetaObject::invokeMethod(qApp, [] { refresh_targets_window(); }, Qt::QueuedConnection);
-}
-
-/* post_lines — последние строки в док, пока открыт `multistream`; закрыт — секции нет. */
-void Streams::post_lines()
-{
-	std::vector<dock::OwnLine> lines;
-
-	if (multistream_open) {
-		std::lock_guard<std::mutex> lock(lines_mutex);
-
-		lines = last_lines;
-	}
-
-	if (own_lines) {
-		own_lines(std::move(lines));
-	}
-}
-
 DualLine Streams::dual_line()
 {
 	VerticalCanvas::DualView view = vertical.dual_view();
@@ -414,6 +337,7 @@ void Streams::tell_state()
 	input.dual_format = dual_on;
 	input.main = static_cast<local::MainKind>(main_kind.load());
 	input.vertical_wanted = wanted_now();
+	input.youtube_canvas = youtube.facts();
 
 	if (send) {
 		send(stream::STATE_EVENT, local::state_data(input).c_str());
@@ -441,7 +365,9 @@ void Streams::on_frontend_event(enum obs_frontend_event event)
 {
 	multistream_event(event);
 	vertical_event(event);
+	youtube.on_frontend_event(event);
 	preview.on_frontend_event(event);
+	youtube_preview.on_frontend_event(event);
 }
 
 void Streams::multistream_event(enum obs_frontend_event event)

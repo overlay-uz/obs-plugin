@@ -20,12 +20,17 @@
 #include "store.hpp"
 #include "targets_window.hpp"
 #include "vertical_canvas.hpp"
+#include "youtube_canvas.hpp"
 
 namespace overlay {
 
 /* VERTICAL_DOCK — док «overlay.uz · Вертикаль» холста вертикали, за флагом `vertical-preview`. */
 inline const CanvasDockSpec VERTICAL_DOCK = {"overlay-uz-vertical-preview", "Preview.Title", "Preview.Off",
 					     "vertical-preview"};
+
+/* YOUTUBE_DOCK — док «overlay.uz · YouTube» своей картинки YouTube, за флагом `youtube-canvas`. */
+inline const CanvasDockSpec YOUTUBE_DOCK = {"overlay-uz-youtube-preview", "Preview.YouTubeTitle", "Preview.YouTubeOff",
+					    "youtube-preview"};
 
 /* StreamsOptions — куда идут события плагина (через фильтр к серверу) и строки своей секции дока. */
 struct StreamsOptions {
@@ -44,7 +49,7 @@ struct StreamsOptions {
  *   уходит с коллекцией, а цели основного холста на общем кодировщике идут дальше.
  * - Всё новое стоит за флагами комнаты: закрытый `multistream` прячет кнопку площадок и свою секцию и не
  *   стартует цели (уже идущие доживают эфир), закрытый `vertical` прячет двойной формат, закрытый
- *   `vertical-preview` убирает док «Вертикаль».
+ *   `vertical-preview` убирает док «Вертикаль», закрытый `youtube-canvas` — свою картинку YouTube и её док.
  * - Холст ищется при загрузке, смене коллекции и `CANVAS_*`, а отпускается до `ClearCanvases`; не стало
  *   холста — гаснут цели вертикали.
  */
@@ -91,10 +96,15 @@ private:
 	void add_tools_item();
 	DualLine dual_line();
 	void vertical_event(enum obs_frontend_event event);
+	void start_own_picture(const AppOrigin &origin);
+	bool own_picture_wanted();
+	PictureLine picture_line();
 
 	Multistream multistream;
 	VerticalCanvas vertical;
-	CanvasDock preview{VERTICAL_DOCK}; // док «overlay.uz · Вертикаль»
+	CanvasDock preview{VERTICAL_DOCK};        // док «overlay.uz · Вертикаль»
+	YoutubeCanvas youtube;                    // холст своей картинки YouTube
+	CanvasDock youtube_preview{YOUTUBE_DOCK}; // док «overlay.uz · YouTube»
 	Store &store;
 	std::function<void(std::vector<dock::OwnLine> lines)> own_lines;
 	std::mutex lines_mutex;                // `last_lines`: поток состояния пишет, поток флагов читает
@@ -103,6 +113,8 @@ private:
 	std::function<void(const char *type, const char *data)> send;
 	std::atomic<bool> multistream_open{false}; // флаг комнаты `multistream`, из `config.json` и от сервера
 	std::atomic<bool> vertical_open{false};    // флаг комнаты `vertical`
+	std::atomic<bool> own_picture_flag{false}; // флаг комнаты `youtube-canvas`
+	std::atomic<bool> main_hardware{true};     // кодировщик основного выхода — видеокарта или неизвестен
 	std::atomic<bool> twitch_linked{false};    // Twitch привязан в панели, из `config.json` и от сервера
 	std::atomic<bool> youtube_linked{false};   // YouTube привязан в панели
 	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем
