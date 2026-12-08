@@ -16,6 +16,7 @@ OVERLAY_TEST(RoomFlagsAreClosedUntilTheServerOpensThem)
 
 	CHECK(!flags.multistream);
 	CHECK(!flags.vertical);
+	CHECK(!flags.vertical_preview);
 	CHECK(!overlay::starts_allowed(flags));
 }
 
@@ -48,10 +49,12 @@ OVERLAY_TEST(RoomFlagsReadBackFromTheirJson)
 	overlay::RoomFlags flags;
 
 	flags.vertical = true;
+	flags.vertical_preview = true;
 
 	overlay::RoomFlags read = overlay::read_room_flags(overlay::room_flags_json(flags));
 
 	CHECK(read.vertical);
+	CHECK(read.vertical_preview);
 	CHECK(!read.multistream);
 }
 
@@ -77,4 +80,16 @@ OVERLAY_TEST(ToolsItemIsAddedOnceForAnOpenRoom)
 	CHECK(!overlay::adds_tools_item(closed, false));
 	CHECK(overlay::adds_tools_item(open, false));
 	CHECK(!overlay::adds_tools_item(open, true));
+}
+
+OVERLAY_TEST(PreviewDockStandsOnlyForAnOpenPreviewFlag)
+{
+	overlay::RoomFlags vertical_only;
+	overlay::RoomFlags preview = overlay::read_room_flags({{"verticalPreview", true}});
+
+	vertical_only.vertical = true;
+
+	CHECK(overlay::preview_docked(preview));
+	CHECK(!overlay::preview_docked(vertical_only));
+	CHECK(!overlay::preview_docked(overlay::read_room_flags({{"verticalPreview", 1}})));
 }

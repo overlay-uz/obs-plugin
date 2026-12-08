@@ -73,4 +73,12 @@ struct PlacementInput {
  */
 Placement plan_placement(const PlacementInput &input);
 
+/*
+ * forget_placement — `placed` без дока, который убран: вернувшись, он будет поставлен снова.
+ *
+ * Заметки:
+ * - OBS заводит док заново плавающим и скрытым: без этого он не нашёлся бы, пока стример не откроет меню.
+ */
+std::vector<std::string> forget_placement(const std::vector<std::string> &placed, const std::string &id);
+
 } // namespace overlay::dock

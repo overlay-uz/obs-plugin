@@ -11,7 +11,8 @@ namespace overlay {
  *
  * Заметки:
  * - Новое поведение стоит за флагом комнаты (правило корня «Room flags»): пока сервер не открыл
- *   `multistream`, кнопки «Мультистрим и вертикаль» в «Управлении» нет и цели не стартуют; без `vertical` нет двойного формата.
+ *   `multistream`, кнопки «Мультистрим и вертикаль» в «Управлении» нет и цели не стартуют; без `vertical` нет двойного формата,
+ *   без `vertical-preview` — дока «Вертикаль».
  * - Флаги лежат в `config.json` и переживают перезапуск: открытая комната стартует свои цели и без
  *   связи с сервером. Отвязка их закрывает.
  */
@@ -22,6 +23,7 @@ const char *const ROOM_FLAGS_REQUEST = "OverlayRoomFlags";
 struct RoomFlags {
 	bool multistream = false;
 	bool vertical = false;
+	bool vertical_preview = false; // `verticalPreview`: док «overlay.uz · Вертикаль»
 };
 
 /* read_room_flags — флаги из объекта; чужие поля не читаются. */
@@ -47,5 +49,8 @@ bool dual_shown(const RoomFlags &flags, bool own_and_enabled);
  * - Убрать пункт у OBS нечем: закрытая потом комната оставляет его, и он ничего не открывает.
  */
 bool adds_tools_item(const RoomFlags &flags, bool added);
+
+/* preview_docked — есть ли док «overlay.uz · Вертикаль»: только при открытом `vertical-preview`. */
+bool preview_docked(const RoomFlags &flags);
 
 } // namespace overlay

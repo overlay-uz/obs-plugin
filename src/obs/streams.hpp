@@ -14,6 +14,7 @@
 
 #include "../core/dock_own.hpp"
 #include "../core/overlay.hpp"
+#include "canvas_dock.hpp"
 #include "controls_button.hpp"
 #include "multistream.hpp"
 #include "store.hpp"
@@ -21,6 +22,10 @@
 #include "vertical_canvas.hpp"
 
 namespace overlay {
+
+/* VERTICAL_DOCK — док «overlay.uz · Вертикаль» холста вертикали, за флагом `vertical-preview`. */
+inline const CanvasDockSpec VERTICAL_DOCK = {"overlay-uz-vertical-preview", "Preview.Title", "Preview.Off",
+					     "vertical-preview"};
 
 /* StreamsOptions — куда идут события плагина (через фильтр к серверу) и строки своей секции дока. */
 struct StreamsOptions {
@@ -38,7 +43,8 @@ struct StreamsOptions {
  *   `STOPPED`), смена профиля, выход из OBS; смена коллекции гасит только цели вертикали (`failed`), холст
  *   уходит с коллекцией, а цели основного холста на общем кодировщике идут дальше.
  * - Всё новое стоит за флагами комнаты: закрытый `multistream` прячет кнопку площадок и свою секцию и не
- *   стартует цели (уже идущие доживают эфир), закрытый `vertical` прячет двойной формат.
+ *   стартует цели (уже идущие доживают эфир), закрытый `vertical` прячет двойной формат, закрытый
+ *   `vertical-preview` убирает док «Вертикаль».
  * - Холст ищется при загрузке, смене коллекции и `CANVAS_*`, а отпускается до `ClearCanvases`; не стало
  *   холста — гаснут цели вертикали.
  */
@@ -88,6 +94,7 @@ private:
 
 	Multistream multistream;
 	VerticalCanvas vertical;
+	CanvasDock preview{VERTICAL_DOCK}; // док «overlay.uz · Вертикаль»
 	Store &store;
 	std::function<void(std::vector<dock::OwnLine> lines)> own_lines;
 	std::mutex lines_mutex;                // `last_lines`: поток состояния пишет, поток флагов читает

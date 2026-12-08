@@ -4,6 +4,22 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.6.9
+
+What changed since 0.6.8.
+
+- **The vertical in its own dock, in testing.** A new dock, «overlay.uz · Vertical», shows the finished frame of the
+  vertical canvas, the one your 9:16 platforms and Twitch Dual Format receive, without drawing the scene a second time.
+  It appears only in accounts where overlay.uz has opened it; for everyone else nothing changes.
+
+### Русский
+
+Что изменилось с 0.6.8.
+
+- **Вертикаль в своём доке — на проверке.** Новый док «overlay.uz · Вертикаль» показывает готовый кадр вертикального
+  холста — тот, что получают площадки 9:16 и двойной формат Twitch, — без второй отрисовки сцены. Он появляется только
+  в аккаунтах, где overlay.uz его открыл; у остальных ничего не меняется.
+
 ## 0.6.8
 
 What changed since 0.6.5 (0.6.6 and 0.6.7 were never published).

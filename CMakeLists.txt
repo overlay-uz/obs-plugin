@@ -66,6 +66,7 @@ target_sources(
     src/core/luma.cpp
     src/core/multistream_plan.cpp
     src/core/overlay.cpp
+    src/core/preview_fit.cpp
     src/core/queue.cpp
     src/core/refusals.cpp
     src/core/room_flags.cpp
@@ -78,6 +79,7 @@ target_sources(
     src/core/vertical_requests.cpp
     src/core/whitelist.cpp
     src/obs/app.cpp
+    src/obs/canvas_dock.cpp
     src/obs/controls_button.cpp
     src/obs/cues.cpp
     src/obs/dock.cpp
@@ -98,6 +100,7 @@ target_sources(
     src/obs/multistream_edit.cpp
     src/obs/multistream_output.cpp
     src/obs/pairing.cpp
+    src/obs/preview_display.cpp
     src/obs/program_facts.cpp
     src/obs/secret.cpp
     src/obs/setup_scene.cpp

@@ -140,6 +140,10 @@ void VerticalCanvas::find()
 		options.lost();
 	}
 
+	if (lost && options.picture) {
+		options.picture(nullptr);
+	}
+
 	obs_canvas_release(old);
 	quiet_ours(options.origin);
 	refresh_wanted();
@@ -189,7 +193,7 @@ void VerticalCanvas::heal()
 		return;
 	}
 
-	bool healed = reset_video(canvas);
+	bool healed = reset(canvas);
 
 	obs_log(healed ? LOG_INFO : LOG_WARNING, "the vertical canvas had no video: %s",
 		healed ? "reset it to 1080x1920" : "the reset failed");
@@ -261,6 +265,10 @@ void VerticalCanvas::drop()
 		options.lost();
 	}
 
+	if (options.picture) {
+		options.picture(nullptr);
+	}
+
 	obs_canvas_release(old);
 }
 
@@ -284,6 +292,7 @@ void VerticalCanvas::tell_state()
 
 	if (QThread::currentThread() == qApp->thread()) {
 		data = state_here();
+		tell_picture();
 	}
 
 	{
@@ -343,7 +352,7 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 	}
 
 	bool wanted = options.wanted && options.wanted();
-	bool ready = canvas != nullptr && (step == vertical::CanvasStep::Use || !wanted || reset_video(canvas));
+	bool ready = canvas != nullptr && (step == vertical::CanvasStep::Use || !wanted || reset(canvas));
 	obs_scene_t *scene = ready ? build_scene(canvas, setup, plan) : nullptr;
 
 	release_plan(plan);
@@ -423,6 +432,32 @@ vertical::Gate VerticalCanvas::gate()
 	facts.has_video = canvas != nullptr && obs_canvas_has_video(canvas);
 
 	return vertical::gate_of(facts);
+}
+
+/*
+ * reset — видео холста 1080×1920; док «Вертикаль» отпускает холст раньше, чем OBS освободит старую смесь.
+ *
+ * Заметки:
+ * - `obs_canvas_reset_video` освобождает старую смесь раньше, чем обнуляет её у холста: кадр дока в этот
+ *   миг прочёл бы освобождённую память. Холст вернётся в док с ближайшим `tell_state`.
+ */
+bool VerticalCanvas::reset(obs_canvas_t *target)
+{
+	if (options.picture) {
+		options.picture(nullptr);
+	}
+
+	return reset_video(target);
+}
+
+/* tell_picture — доку «Вертикаль» холст, пока его канал показывает нашу сцену; в потоке интерфейса. */
+void VerticalCanvas::tell_picture()
+{
+	bool showing = gate() == vertical::Gate::Ready && channel_is_ours(canvas);
+
+	if (options.picture) {
+		options.picture(showing ? canvas : nullptr);
+	}
 }
 
 /* state_here — `OverlayVerticalState` сейчас; в потоке интерфейса. */

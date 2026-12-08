@@ -99,9 +99,11 @@ void Streams::start(StreamsOptions options)
 	vertical_options.ready = [this] {
 		canvas_ready();
 	};
+	vertical_options.picture = std::bind(&CanvasDock::show, &preview, std::placeholders::_1);
 
 	multistream.start(std::move(multistream_options));
 	vertical.start(std::move(vertical_options));
+	preview.start(store, preview_docked(store.config().room_flags));
 
 	QTimer *timer = new QTimer(static_cast<QWidget *>(obs_frontend_get_main_window()));
 
@@ -164,6 +166,7 @@ void Streams::take_room_flags(const RoomFlags &flags)
 
 	multistream_open = flags.multistream;
 	vertical_open = flags.vertical;
+	preview.allow(preview_docked(flags));
 
 	if (adds_tools_item(flags, tools_added.load())) {
 		QMetaObject::invokeMethod(qApp, [this] { add_tools_item(); }, Qt::QueuedConnection);
@@ -438,6 +441,7 @@ void Streams::on_frontend_event(enum obs_frontend_event event)
 {
 	multistream_event(event);
 	vertical_event(event);
+	preview.on_frontend_event(event);
 }
 
 void Streams::multistream_event(enum obs_frontend_event event)

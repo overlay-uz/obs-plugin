@@ -122,6 +122,23 @@ OVERLAY_TEST(PlacedDockIsNeverMovedAgain)
 	CHECK(placement.placed.size() == 2);
 }
 
+OVERLAY_TEST(RemovedDockIsPlacedAgainWhenItReturns)
+{
+	overlay::dock::PlacementInput input;
+
+	input.docks = {{"vertical-preview", "", true}};
+	input.placed = {"live", "health"};
+	input.restored = nothing_restored;
+	input.placed = overlay::dock::plan_placement(input).placed;
+	input.placed = overlay::dock::forget_placement(input.placed, "vertical-preview");
+
+	overlay::dock::Placement again = overlay::dock::plan_placement(input);
+
+	CHECK(again.show.size() == 1);
+	CHECK(input.placed.size() == 2);
+	CHECK(input.placed[1] == "health");
+}
+
 OVERLAY_TEST(DockRestoredByObsStaysWhereItIs)
 {
 	overlay::dock::PlacementInput input = first_run();

@@ -110,4 +110,17 @@ Placement plan_placement(const PlacementInput &input)
 	return placement;
 }
 
+std::vector<std::string> forget_placement(const std::vector<std::string> &placed, const std::string &id)
+{
+	std::vector<std::string> kept;
+
+	for (const std::string &each : placed) {
+		if (each != id) {
+			kept.push_back(each);
+		}
+	}
+
+	return kept;
+}
+
 } // namespace overlay::dock
