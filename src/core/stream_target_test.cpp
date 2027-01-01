@@ -125,6 +125,7 @@ OVERLAY_TEST(TwitchServerIsAutoOrATwitchIngest)
 	CHECK(stream::is_twitch_server("rtmps://live.twitch.tv/app"));
 	CHECK(!stream::is_twitch_server("rtmp://evil.example/app"));
 	CHECK(!stream::is_twitch_server("rtmp://evillive-video.net/app"));
+	CHECK(!stream::is_twitch_server("rtmps://fa723fc1b171.global-contribute.live-video.net:443/app"));
 	CHECK(!stream::is_twitch_server("https://euc10.contribute.live-video.net/app"));
 	CHECK(!stream::is_twitch_server(""));
 }

@@ -305,11 +305,63 @@ std::string setup_answer(CanvasStep canvas, const std::vector<setup::Step> &step
 	return answer.dump();
 }
 
-DualPlan dual_plan(const DualFacts &facts)
+namespace {
+
+/* is_old_profile — двойной формат здесь ставил плагин 0.6–0.7.x: какой uuid его, он не записал. */
+bool is_old_profile(const DualFacts &facts)
+{
+	return facts.own_noted && facts.written.empty();
+}
+
+/* holds_ours — холст профиля наш: нынешний, записанный плагином или, в старом профиле, мёртвый. */
+bool holds_ours(const DualFacts &facts)
+{
+	if (facts.extra_canvas.empty()) {
+		return false;
+	}
+
+	return facts.extra_canvas == facts.our_uuid || facts.extra_canvas == facts.written ||
+	       (is_old_profile(facts) && !facts.extra_alive);
+}
+
+/* settled_written — что осталось записанным, когда нашего холста в профиле нет: старый профиль больше не старый. */
+std::string settled_written(const DualFacts &facts)
+{
+	return is_old_profile(facts) ? NOTHING_WRITTEN : facts.written;
+}
+
+/* kept_plan — план без перемен: своё из профиля остаётся, как было. */
+DualPlan kept_plan(const DualFacts &facts)
 {
 	DualPlan plan;
 
 	plan.own = facts.own;
+	plan.written = facts.written;
+	plan.waits = facts.waits;
+
+	return plan;
+}
+
+/* suspended_plan — нашего холста нет: ключ уходит, а включённый двойной формат ждёт холста. */
+DualPlan suspended_plan(const DualFacts &facts)
+{
+	DualPlan plan = kept_plan(facts);
+
+	plan.remove_canvas = true;
+	plan.set_enabled = facts.own && facts.enabled;
+	plan.enabled = false;
+	plan.own = false;
+	plan.written = facts.extra_canvas;
+	plan.waits = facts.enabled;
+
+	return plan;
+}
+
+} // namespace
+
+DualPlan dual_plan(const DualFacts &facts)
+{
+	DualPlan plan = kept_plan(facts);
 
 	if (facts.streaming) {
 		plan.code = STREAM_RUNNING;
@@ -318,10 +370,12 @@ DualPlan dual_plan(const DualFacts &facts)
 	}
 
 	if (!facts.on) {
-		plan.remove_canvas = facts.extra_canvas == facts.our_uuid;
+		plan.remove_canvas = holds_ours(facts);
+		plan.written = plan.remove_canvas ? facts.extra_canvas : settled_written(facts);
 		plan.set_enabled = facts.own && facts.enabled;
 		plan.enabled = false;
 		plan.own = false;
+		plan.waits = false;
 
 		return plan;
 	}
@@ -336,6 +390,41 @@ DualPlan dual_plan(const DualFacts &facts)
 	plan.set_enabled = !facts.enabled;
 	plan.enabled = true;
 	plan.own = facts.own || !facts.enabled;
+	plan.written = facts.our_uuid;
+	plan.waits = false;
+
+	return plan;
+}
+
+DualPlan follow_plan(const DualFacts &facts)
+{
+	DualPlan plan = kept_plan(facts);
+	bool canvas_stands = !facts.our_uuid.empty();
+
+	if (facts.streaming) {
+		plan.code = STREAM_RUNNING;
+
+		return plan;
+	}
+
+	if (holds_ours(facts)) {
+		plan.set_canvas = canvas_stands;
+		plan.written = facts.our_uuid;
+		plan.waits = false;
+
+		return canvas_stands ? plan : suspended_plan(facts);
+	}
+
+	if (facts.waits && facts.extra_canvas.empty()) {
+		DualFacts back = facts;
+
+		back.on = true;
+
+		return canvas_stands && facts.has_multitrack_url ? dual_plan(back) : plan;
+	}
+
+	plan.waits = false;
+	plan.written = settled_written(facts);
 
 	return plan;
 }
@@ -345,7 +434,19 @@ bool plan_writes(const DualFacts &facts, const DualPlan &plan)
 	bool canvas_changes = plan.set_canvas && facts.extra_canvas != facts.our_uuid;
 	bool canvas_leaves = plan.remove_canvas && !facts.extra_canvas.empty();
 
-	return plan.code == 0 && (plan.set_enabled || canvas_changes || canvas_leaves || plan.own != facts.own);
+	bool notes_change = plan.own != facts.own || plan.written != facts.written || plan.waits != facts.waits;
+
+	return plan.code == 0 && (plan.set_enabled || canvas_changes || canvas_leaves || notes_change);
+}
+
+bool outputs_see(const DualFacts &facts, bool rebuilt)
+{
+	return facts.enabled && facts.has_multitrack_url && (rebuilt || facts.built_enabled);
+}
+
+bool dual_waits_for_restart(const DualFacts &facts)
+{
+	return facts.enabled && facts.own && !facts.built_enabled;
 }
 
 const char *dual_word(const DualFacts &facts)

@@ -18,7 +18,7 @@ namespace overlay {
  * - Холст встаёт только после загрузки OBS и на известном кодировщике (`frontend::picture_allowed`): до неё
  *   выход эфира спросить нельзя, а неизвестный кодировщик холста не даёт.
  */
-void Streams::start_own_picture(const AppOrigin &origin)
+void Streams::start_own_picture(const std::function<AppOrigin()> &origin)
 {
 	YoutubeOptions options;
 

@@ -27,8 +27,9 @@ struct LinkOptions {
 	std::function<std::string()> hello;
 	std::function<void()> greeted; // hello ушёл: можно говорить о себе (состояние целей и холста)
 	std::function<bool(long long session, const std::string &frame)> offer;
-	std::function<void()> ended;
+	std::function<void(long long session)> ended;
 	std::function<std::vector<std::string>()> due;
+	std::function<std::vector<std::string>()> bytes; // кадры дорог (`Roads`): из них не теряется ни один
 	std::function<void(LinkState state)> state;
 	std::function<void()> revoked;
 };

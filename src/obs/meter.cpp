@@ -28,7 +28,6 @@ void Meter::start(MeterOptions given)
 
 	obs_volmeter_add_callback(volmeter, on_levels, this);
 
-	running = true;
 	thread = std::thread(&Meter::run, this);
 }
 
@@ -44,13 +43,7 @@ float Meter::level() const
 
 void Meter::stop()
 {
-	{
-		std::lock_guard<std::mutex> lock(mutex);
-
-		running = false;
-	}
-
-	wake.notify_all();
+	aim.close();
 
 	if (thread.joinable()) {
 		thread.join();
@@ -67,68 +60,76 @@ void Meter::stop()
 }
 
 /*
- * run — поток уровня: такт раз в 40 мс по монотонным часам.
+ * run — поток уровня: такт, затем сон до срока ближайшего дела; выключенный измеритель спит без срока.
  *
  * Заметки:
- * - Такты считаются от расписания, а не от конца прошлого: работа такта не растягивает
- *   период. После долгой остановки расписание догоняет часы, а не отрабатывает пропущенное.
- * - Исключение не выходит из потока: оно в журнал, такт пропускается.
+ * - Срок каждого дела двигается до самого дела: такт, что кончился исключением, повторяется в свой черёд, а не
+ *   сразу. Исключение не выходит из потока: оно в журнал.
+ * - OBS выходит (`exiting`) — поток кончается сам: страницам больше ничего не уходит, `stop` его только дожидается.
  */
 void Meter::run()
 {
-	Clock::time_point tick = Clock::now();
-	Clock::time_point next_attach = tick;
-	Clock::time_point next_report = tick + REPORT_PERIOD;
+	rest.next_level = Clock::now();
+	rest.next_attach = rest.next_level;
+	rest.next_report = rest.next_level + REPORT_PERIOD;
 
-	while (running) {
-		tick = std::max(tick + LEVEL_PERIOD, Clock::now() - std::chrono::seconds(1));
-
-		{
-			std::unique_lock<std::mutex> lock(mutex);
-
-			wake.wait_until(lock, tick, [this] { return !running; });
-		}
-
-		if (!running || exiting()) {
-			continue;
-		}
-
+	while (!aim.closed() && !exiting()) {
 		try {
-			Clock::time_point now = Clock::now();
-
-			take_retarget();
-			detach_if_gone();
-
-			MicTick state;
-
-			state.off = mic.off;
-			state.attached = source != nullptr;
-			state.attach_due = now >= next_attach;
-
-			MicStep step = mic_step(state);
-
-			if (step == MicStep::Detach) {
-				detach();
-			}
-
-			if (step == MicStep::Attach) {
-				attach();
-				next_attach = source == nullptr ? now + ATTACH_PERIOD : now;
-			}
-
-			if (source != nullptr) {
-				send_level(hold.take());
-			} else {
-				shown = 0.0f;
-			}
-
-			if (now >= next_report) {
-				report_rate();
-				next_report = now + REPORT_PERIOD;
-			}
+			tick(Clock::now());
 		} catch (...) {
 			obs_log(LOG_ERROR, "mic level tick failed");
 		}
+
+		rest.off = mic.off;
+		rest.attached = source != nullptr;
+		aim.wait(meter_wake(rest));
+	}
+}
+
+/*
+ * tick — такт измерителя: цель, вход, уровень и счёт секунды, каждое в свой срок.
+ *
+ * Заметки:
+ * - Выключенный измеритель такт делает только от новой цели, и счёт серверу уходит сразу: `listening: false`,
+ *   последний до следующей цели.
+ */
+void Meter::tick(Clock::time_point now)
+{
+	take_retarget(now);
+	detach_if_gone();
+
+	MicTick state;
+
+	state.off = mic.off;
+	state.attached = source != nullptr;
+	state.attach_due = now >= rest.next_attach;
+
+	MicStep step = mic_step(state);
+
+	if (step == MicStep::Detach) {
+		detach();
+	}
+
+	if (step == MicStep::Attach) {
+		rest.next_attach = now + ATTACH_PERIOD;
+		rest.next_level = now;
+		attach();
+	}
+
+	if (source != nullptr) {
+		rest.next_attach = now; // пропавший вход ищется на том же такте
+	}
+
+	if (source == nullptr) {
+		shown = 0.0f;
+	} else if (now >= rest.next_level) {
+		rest.next_level = next_level_at(rest.next_level, now);
+		take_level(hold.take(), now);
+	}
+
+	if (mic.off || now >= rest.next_report) {
+		rest.next_report = now + REPORT_PERIOD;
+		report_rate();
 	}
 }
 
@@ -174,31 +175,43 @@ void Meter::detach()
 	obs_volmeter_detach_source(volmeter);
 	obs_weak_source_release(source);
 	source = nullptr;
+	pace.restart();
+	hold.take(); // пик отпущенного входа: иначе он ушёл бы страницам первым уровнем следующего
 }
 
 /* take_retarget — новый вход из `retarget`: старый отпускается, новый ищется на этом же такте; `off` — никакой. */
-void Meter::take_retarget()
+void Meter::take_retarget(Clock::time_point now)
 {
 	if (!aim.take(mic)) {
 		return;
 	}
+
+	rest.next_attach = now;
 
 	if (source != nullptr) {
 		detach();
 	}
 }
 
-void Meter::send_level(float peak_db)
+/* take_level — такт уровня: в пик секунды серверу, в полосу родного дока и, если пора (`PagePace`), страницам. */
+void Meter::take_level(float peak_db, Clock::time_point now)
 {
 	second_peak_db = std::max(second_peak_db, peak_db);
+	shown = level_of(peak_db);
 
+	if (pace.due(peak_db, now)) {
+		send_level(peak_db);
+	}
+}
+
+void Meter::send_level(float peak_db)
+{
 	float shown_db = std::isfinite(peak_db) ? std::max(peak_db, QUIETEST_DB) : QUIETEST_DB;
 	obs_data_t *data = obs_data_create();
 
 	sequence++;
-	shown = level_of(peak_db);
 
-	obs_data_set_double(data, "level", static_cast<double>(shown.load()));
+	obs_data_set_double(data, "level", static_cast<double>(level_of(peak_db)));
 	obs_data_set_double(data, "db", static_cast<double>(shown_db));
 	obs_data_set_int(data, "seq", sequence);
 

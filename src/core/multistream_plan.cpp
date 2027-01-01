@@ -104,6 +104,18 @@ bool stops_targets(AirEvent event)
 	return event == AirEvent::Stopping || event == AirEvent::Stopped;
 }
 
+bool stops_late(const LateFacts &facts)
+{
+	bool connected = facts.signal == Signal::Start || facts.signal == Signal::ReconnectSuccess;
+
+	return connected && !facts.delayed && (facts.asked || !facts.air_open);
+}
+
+bool still_connects(State state)
+{
+	return state == State::Starting;
+}
+
 bool is_going(State state)
 {
 	return state != State::Stopped && state != State::Failed;

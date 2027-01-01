@@ -4,6 +4,79 @@ Release notes of the overlay.uz plugin for OBS Studio, one section per version. 
 repository takes its `## <version>` section as the notes of its GitHub release; the version equals `version` in
 `buildspec.json`.
 
+## 0.8.0
+
+What changed since 0.7.2.
+
+- **A safe start.** If OBS closes twice in a row while it is starting, the plugin leaves only its dock on, so that OBS
+  opens. The dock says what happened, your scenes and settings stay in place, and «Try again» turns the plugin back on.
+- **Donations come even when a service does not let our server in.** Taps and iDonate do not always answer a server in
+  another country. Then the plugin gives our server a way through your internet, only to these two services: it checks
+  the name of the service at the start of every connection. The plugin cannot see what is inside: the connection is
+  encrypted between our server and the service. While OBS is
+  closed, donations of such a service do not reach the overlay.
+- **OBS closes and changes scene collections without a crash.** OBS deletes its scenes one after another and sometimes
+  read one that was already gone; the plugin now holds them until OBS is done. A window or a menu of the plugin that is
+  open when OBS closes no longer takes OBS down with it. Without internet OBS no longer waits for the plugin to close.
+- **Settings survive a busy file.** When an antivirus or a backup holds the plugin's settings file, the plugin waits and
+  never writes over what it could not read: the link to your account and your stream keys stay.
+- **The dock rings when overlay.uz is lost.** If our server disappears in the middle of a stream, you hear it, and the
+  dock says what is wrong. A server that was away before you opened OBS stays silent.
+- **Skip never touches the next card.** The second click of SKIP belongs to the card you saw: when that card leaves by
+  itself, the button asks again.
+- **Less work for your computer.** The microphone is measured only while the overlay or the dashboard listens to it.
+
+In testing, and only in accounts where overlay.uz has opened them:
+
+- **The stream starts in every scene collection.** With Twitch Dual Format on, OBS refused to start the stream in a
+  scene collection without our vertical canvas. The plugin now takes the canvas out of the profile there and brings Dual
+  Format back with it. If you turn Dual Format on later, the window says that it starts working after a restart of OBS.
+- **Stop means stop.** A platform that was still connecting when you pressed «Stop Streaming» no longer stays on air
+  alone, and starting again right away no longer freezes OBS.
+- **Clips from OBS.** While you stream, the plugin keeps the last two minutes in memory. After the stream it cuts the
+  strongest moments into `.mp4` files, in the folder `overlay.uz` inside your OBS recording folder, without encoding
+  them again. Nothing is uploaded, and the plugin never deletes a finished clip.
+- **The transition and the camera filter of your look.** A look can put its own scene transition and camera filter into
+  OBS, and takes them away when you change it.
+- **A background that rests under the game.** While the game covers the whole background of the overlay, the background
+  stands still and leaves the processor to the game.
+
+### Русский
+
+Что изменилось с 0.7.2.
+
+- **Безопасный запуск.** Если OBS дважды подряд закрылся при запуске, плагин оставляет включённым только свой док, чтобы
+  OBS открылся. Док говорит, что случилось, сцены и настройки остаются на месте, а кнопка «Попробовать снова» включает
+  плагин обратно.
+- **Донаты приходят, даже если сервис не пускает наш сервер.** Taps и iDonate не всегда отвечают серверу в другой
+  стране. Тогда плагин даёт нашему серверу дорогу через ваш интернет, только к этим двум сервисам: в начале каждого
+  соединения он сверяет имя сервиса. Что внутри, плагин не видит: соединение зашифровано между сервером и сервисом. Пока OBS закрыт, донаты такого сервиса в
+  оверлей не приходят.
+- **OBS закрывается и меняет коллекции сцен без сбоя.** OBS убирает сцены одну за другой и порой читал ту, которой уже
+  нет; теперь плагин держит их, пока OBS не закончит. Окно или меню плагина, открытое, когда OBS закрывают, больше не
+  роняет OBS. Без интернета OBS больше не ждёт плагин, чтобы закрыться.
+- **Настройки переживают занятый файл.** Когда файл настроек плагина держит антивирус или резервная копия, плагин ждёт и
+  не пишет поверх того, чего не прочитал: привязка к аккаунту и ключи трансляций остаются.
+- **Док звучит, когда overlay.uz пропал.** Если наш сервер исчезает посреди эфира, вы это услышите, а док скажет, что
+  случилось. Сервер, которого не было ещё до запуска OBS, молчит.
+- **SKIP не трогает следующую карточку.** Второй клик относится к той карточке, что вы видели: ушла она сама — кнопка
+  спросит заново.
+- **Меньше работы компьютеру.** Микрофон измеряется, только пока его слушает оверлей или панель.
+
+На проверке, и только в аккаунтах, где overlay.uz их открыл:
+
+- **Эфир начинается в любой коллекции сцен.** С двойным форматом Twitch OBS не начинал эфир в коллекции без нашего
+  вертикального холста. Теперь плагин сам убирает его из профиля и возвращает двойной формат вместе с холстом. Включили
+  двойной формат позже — окно скажет, что он заработает после перезапуска OBS.
+- **Стоп — значит стоп.** Площадка, что ещё соединялась, когда вы нажали «Остановить трансляцию», больше не остаётся в
+  эфире одна, а новый старт сразу следом не подвешивает OBS.
+- **Клипы из OBS.** Пока идёт эфир, плагин держит в памяти последние две минуты. После эфира он вырезает сильнейшие
+  моменты в файлы `.mp4`, в папку `overlay.uz` внутри вашей папки записей OBS, без повторного кодирования. Никуда ничего
+  не загружается, а готовый клип плагин не удаляет никогда.
+- **Переход и фильтр камеры от оформления.** Оформление может поставить в OBS свой переход между сценами и свой фильтр
+  камеры и убирает их, когда вы его меняете.
+- **Фон, что отдыхает под игрой.** Пока игра закрывает фон оверлея целиком, он стоит и оставляет процессор игре.
+
 ## 0.7.2
 
 What changed since 0.6.8 (0.6.9, 0.7.0 and 0.7.1 were never published).

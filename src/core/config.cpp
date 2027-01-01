@@ -142,11 +142,16 @@ bool is_allowed_server(const std::string &url, bool plain_anywhere)
 	return plain_anywhere || app_origin(url).host == LOOPBACK_HOST;
 }
 
+void take_pairing(Config &config, const Config &from)
+{
+	config.token = from.token;
+	config.room_flags = from.room_flags;
+	config.room_links = from.room_links;
+}
+
 void forget_pairing(Config &config)
 {
-	config.token.clear();
-	config.room_flags = RoomFlags();
-	config.room_links = RoomLinks();
+	take_pairing(config, Config());
 }
 
 ConfigRead parse_config(const std::string &text)
@@ -170,6 +175,7 @@ ConfigRead parse_config(const std::string &text)
 	read.config.room_flags = read_room_flags(file.contains("roomFlags") ? file["roomFlags"] : nlohmann::json());
 	read.config.room_links = read_room_links(file.contains("roomLinks") ? file["roomLinks"] : nlohmann::json());
 	read.config.preview_zones = zones::read_pick(json_text(file, "previewZones"));
+	read.config.look_own = look::read_own(file.contains("lookOwn") ? file["lookOwn"] : nlohmann::json());
 
 	return read;
 }
@@ -200,6 +206,7 @@ std::string config_text(const std::string &old_text, const Config &config)
 	file["roomFlags"] = room_flags_json(config.room_flags);
 	file["roomLinks"] = room_links_json(config.room_links);
 	file["previewZones"] = zones::pick_word(config.preview_zones);
+	file["lookOwn"] = look::own_json(config.look_own);
 
 	return file.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

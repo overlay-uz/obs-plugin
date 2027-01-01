@@ -12,6 +12,7 @@
 #include <QWidget>
 
 #include <obs-module.h>
+#include <plugin-support.h>
 
 #include "../core/dock_view.hpp"
 #include "../core/frame.hpp"
@@ -62,8 +63,8 @@ void Streams::start(StreamsOptions options)
 
 	send = options.event;
 	own_lines = options.own_lines;
-	multistream_options.allowed = [this] {
-		return starts_allowed(flags_now());
+	multistream_options.flags = [this] {
+		return flags_now();
 	};
 	multistream_options.links = [this] {
 		return links_now();
@@ -99,6 +100,9 @@ void Streams::start(StreamsOptions options)
 	vertical_options.ready = [this] {
 		canvas_ready();
 	};
+	vertical_options.dual_followed = [this] {
+		note_dual();
+	};
 	vertical_options.picture = std::bind(&CanvasDock::show, &preview, std::placeholders::_1);
 	vertical_options.feedless = std::bind(&CanvasDock::feedless, &preview, std::placeholders::_1);
 	multistream_options.youtube_video = [this] {
@@ -121,6 +125,7 @@ void Streams::start(StreamsOptions options)
 	QObject::connect(timer, &QTimer::timeout, timer, [this] {
 		multistream.tick();
 		sample_main();
+		vertical.follow_dual();
 	});
 	std::chrono::milliseconds period =
 		std::chrono::duration_cast<std::chrono::milliseconds>(multistream::KBPS_PERIOD);
@@ -152,6 +157,10 @@ RoomFlags Streams::flags_now()
 	flags.vertical = vertical_open;
 	flags.youtube_canvas = own_picture_flag;
 
+	std::lock_guard<std::mutex> lock(platforms_mutex);
+
+	flags.platforms = platforms;
+
 	return flags;
 }
 
@@ -179,6 +188,13 @@ void Streams::take_room_flags(const RoomFlags &flags)
 	multistream_open = flags.multistream;
 	vertical_open = flags.vertical;
 	own_picture_flag = flags.youtube_canvas;
+
+	{
+		std::lock_guard<std::mutex> lock(platforms_mutex);
+
+		platforms = flags.platforms;
+	}
+
 	preview.allow(preview_docked(flags));
 	youtube_preview.allow(own_picture_open(flags));
 	QMetaObject::invokeMethod(qApp, [this] { youtube.refresh(); }, Qt::QueuedConnection);
@@ -189,6 +205,7 @@ void Streams::take_room_flags(const RoomFlags &flags)
 
 	QMetaObject::invokeMethod(qApp, [this, shown] { controls.show(shown); }, Qt::QueuedConnection);
 	post_lines();
+	tell_state();
 }
 
 void Streams::open_window()
@@ -244,21 +261,21 @@ void Streams::open_window()
 }
 
 /* save_target — цель из окна; Twitch на общем кодировщике берёт только H.264. */
-std::string Streams::save_target(const std::string &id, const local::TargetForm &form)
+SaveAnswer Streams::save_target(const std::string &id, const local::TargetForm &form)
 {
 	std::string codec = main_codec();
 
 	if (form.platform == stream::Platform::Twitch && !codec.empty() && !stream::codec_fits(form.platform, codec)) {
-		return "Targets.TwitchCodec";
+		return {"Targets.TwitchCodec", ""};
 	}
 
-	std::string refusal = multistream.save(id, form);
+	SaveAnswer answer = multistream.save(id, form);
 
 	vertical.refresh_wanted();
 	youtube.refresh();
 	tell_state();
 
-	return refusal;
+	return answer;
 }
 
 /*
@@ -301,7 +318,7 @@ void Streams::canvas_ready()
 
 bool Streams::wanted_now()
 {
-	return local::canvas_wanted(multistream.targets(), own_dual || dual_asked);
+	return local::canvas_wanted(multistream.targets(), dual_needs || dual_asked);
 }
 
 DualLine Streams::dual_line()
@@ -314,8 +331,9 @@ DualLine Streams::dual_line()
 	line.on_air = view.on_air;
 	line.own_enabled = view.own_enabled;
 	line.service_ok = view.service_ok;
-	line.asked = dual_asked;
-	line.shown = dual_shown(flags_now(), view.own_enabled);
+	line.asked = dual_asked || view.waits;
+	line.restart = view.restart;
+	line.shown = dual_shown(flags_now(), view.own_enabled || view.waits);
 
 	return line;
 }
@@ -326,7 +344,7 @@ void Streams::note_dual()
 	VerticalCanvas::DualView view = vertical.dual_view();
 
 	dual_on = view.on;
-	own_dual = view.own_enabled;
+	dual_needs = view.on || view.own_enabled || view.waits;
 	tell_state();
 }
 
@@ -335,6 +353,7 @@ void Streams::tell_state()
 	local::StateInput input;
 
 	input.rows = multistream.rows();
+	input.air = multistream.air();
 	input.dual_format = dual_on;
 	input.main = static_cast<local::MainKind>(main_kind.load());
 	input.vertical_wanted = wanted_now();
@@ -347,9 +366,18 @@ void Streams::tell_state()
 	show_section(input);
 }
 
+void Streams::transition_edited()
+{
+	youtube.follow_copy();
+}
+
 void Streams::put_handlers(OwnHandlers &handlers)
 {
 	handlers.room_flags = [this](const RoomFlags &flags) {
+		if (flags.platforms_malformed && !platforms_warned.exchange(true)) {
+			obs_log(LOG_WARNING, "room flags: platforms is not a list of words, every platform may start");
+		}
+
 		store.save_room_flags(flags);
 		take_room_flags(flags);
 	};
@@ -382,6 +410,7 @@ void Streams::multistream_event(enum obs_frontend_event event)
 	}
 
 	if (ending) {
+		profile_leaving = true;
 		multistream.stop_all(false);
 	}
 
@@ -402,6 +431,8 @@ void Streams::multistream_event(enum obs_frontend_event event)
 
 	if (profile) {
 		detect_main();
+		vertical.outputs_built(profile_leaving || event == OBS_FRONTEND_EVENT_FINISHED_LOADING);
+		profile_leaving = false;
 	}
 
 	if (profile || air.has_value()) {

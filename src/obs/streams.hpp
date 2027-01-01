@@ -5,6 +5,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,7 @@ inline const CanvasDockSpec YOUTUBE_DOCK = {"overlay-uz-youtube-preview", "Previ
 struct StreamsOptions {
 	std::function<void(const char *type, const char *data)> event;
 	std::function<void(std::vector<dock::OwnLine> lines)> own_lines; // в доке «Здоровье»; пусто — убрать
-	AppOrigin origin;
+	std::function<AppOrigin()> origin;                               // чьи страницы наши
 };
 
 /*
@@ -76,6 +77,9 @@ public:
 	/* take_room_flags — флаги комнаты: от сервера (`OverlayRoomFlags`) или закрытые отвязкой. */
 	void take_room_flags(const RoomFlags &flags);
 
+	/* transition_edited — стингер оформления правился: копия перехода своей картинки YouTube — заново; поток интерфейса. */
+	void transition_edited();
+
 	/* take_room_links — привязанные площадки: от сервера (`OverlayRoomLinks`) или стёртые отвязкой. */
 	void take_room_links(const RoomLinks &links);
 
@@ -85,7 +89,7 @@ private:
 	void note_dual();
 	RoomFlags flags_now();
 	RoomLinks links_now();
-	std::string save_target(const std::string &id, const local::TargetForm &form);
+	SaveAnswer save_target(const std::string &id, const local::TargetForm &form);
 	std::string set_dual(bool on);
 	void canvas_ready();
 	bool wanted_now();
@@ -97,7 +101,7 @@ private:
 	void add_tools_item();
 	DualLine dual_line();
 	void vertical_event(enum obs_frontend_event event);
-	void start_own_picture(const AppOrigin &origin);
+	void start_own_picture(const std::function<AppOrigin()> &origin);
 	bool own_picture_wanted();
 	PictureLine picture_line();
 
@@ -121,12 +125,17 @@ private:
 	std::atomic<bool> youtube_linked{false};   // YouTube привязан в панели
 	std::atomic<bool> tools_added{false};      // пункт «Сервис» поставлен: убрать его у OBS нечем
 	std::atomic<int> main_kind{static_cast<int>(local::MainKind::Custom)}; // сервис основного эфира
-	std::atomic<bool> own_dual{false};   // двойной формат включил плагин в этом профиле
+	std::atomic<bool> dual_needs{false}; // двойному формату профиля нужен наш холст: включён или ждёт его
+	bool profile_leaving = false;        // OBS меняет профиль и поставит выходы заново; только поток интерфейса
 	std::atomic<bool> dual_asked{false}; // двойной формат заказан, холста ещё нет
 	std::atomic<int> main_kbps{-1};      // кбит/с основного эфира для секции
 	std::atomic<int> main_dropped{0};    // потерянные кадры основного эфира, в десятых процента
 	multistream::KbpsMeter main_meter;   // только поток интерфейса
 	std::atomic<bool> dual_on{false}; // двойной формат из профиля: читается в потоке интерфейса, шлётся из любого
+
+	std::mutex platforms_mutex;                        // пишет поток флагов, читают старт целей и окно
+	std::optional<std::vector<std::string>> platforms; // `platforms`: площадки тарифа комнаты; нет — любые
+	std::atomic<bool> platforms_warned{false};         // кривой `platforms` уже записан в журнал
 };
 
 } // namespace overlay

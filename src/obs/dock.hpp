@@ -20,6 +20,9 @@ struct QCef;
 
 namespace overlay {
 
+const char *const PAIR_DOCK_ID = "overlay-uz"; // док привязки; безопасный запуск встаёт под тем же id
+const char *const PAIR_DOCK_TITLE = "overlay.uz";
+
 /* DockActions — что панель просит у плагина по нажатиям. */
 struct DockActions {
 	std::function<void()> pair;

@@ -208,6 +208,57 @@ OVERLAY_TEST(UnlinkedTargetIsOffUntilItsOutputRuns)
 	CHECK(std::string(local::wire_state(target, running)) == "live");
 }
 
+namespace {
+
+/* hold_of — слово `hold` цели в отчёте, что дошёл бы до сервера; поля нет — пусто. */
+std::string hold_of(const local::StoredTarget &target, const local::Live &live)
+{
+	local::StateInput input;
+
+	input.rows = {{target, live}};
+
+	json item = json::parse(local::clean_state(local::state_data(input)))["targets"][0];
+
+	return item.value("hold", "");
+}
+
+} // namespace
+
+OVERLAY_TEST(TheStateSaysWhatHoldsAnEnabledTarget)
+{
+	local::StoredTarget target = youtube("t1", stream::Canvas::Main);
+	local::Live locked;
+	local::Live unlinked;
+	local::Live main;
+
+	locked.locked = true;
+	unlinked.locked = true;
+	unlinked.unlinked = true;
+	main.locked = true;
+	main.unlinked = true;
+	main.main_stream = true;
+
+	CHECK(hold_of(target, locked) == "tier");
+	CHECK(hold_of(target, unlinked) == "unlinked");
+	CHECK(hold_of(target, main) == "main");
+	CHECK(hold_of(target, local::Live()).empty());
+}
+
+OVERLAY_TEST(TheStateNamesNoHoldOfATargetThatRunsOrIsOff)
+{
+	local::StoredTarget target = youtube("t1", stream::Canvas::Main);
+	local::StoredTarget off = target;
+	local::Live running = row_of(target, multistream::State::Live, 0).live;
+	local::Live held;
+
+	off.enabled = false;
+	running.locked = true;
+	held.unlinked = true;
+
+	CHECK(hold_of(target, running).empty());
+	CHECK(hold_of(off, held).empty());
+}
+
 OVERLAY_TEST(StateCarriesNoKeyAndNoUrl)
 {
 	local::StateInput input;
@@ -239,6 +290,31 @@ OVERLAY_TEST(StateCarriesNoKeyAndNoUrl)
 	CHECK(state["dualFormat"]["on"] == true);
 	CHECK(state["youtubeVerticalAlone"] == true);
 	CHECK(local::clean_state(data) == data);
+}
+
+OVERLAY_TEST(StateSaysWhetherTheMainStreamRuns)
+{
+	local::StateInput input;
+
+	CHECK(json::parse(local::state_data(input))["air"] == false);
+
+	input.air = true;
+
+	std::string data = local::state_data(input);
+
+	CHECK(json::parse(data)["air"] == true);
+	CHECK(json::parse(local::clean_state(data))["air"] == true);
+}
+
+OVERLAY_TEST(CleanStateDropsACrookedAirAndHold)
+{
+	std::string cleaned = local::clean_state(
+		R"({"air":"rtmp://x","targets":[{"id":"t1","platform":"custom","label":"live.example","canvas":"main",)"
+		R"("enabled":true,"state":"off","hold":"rtmp://x"}],"dualFormat":{"on":false},)"
+		R"("youtubeVerticalAlone":false,"main":"twitch","verticalWanted":false})");
+
+	CHECK(!cleaned.empty());
+	CHECK(cleaned.find("rtmp") == std::string::npos);
 }
 
 OVERLAY_TEST(CleanStateDropsEveryFieldButItsOwn)
@@ -308,6 +384,9 @@ OVERLAY_TEST(MainKindFollowsTheObsService)
 
 	CHECK(local::main_kind_of(lookalike) == local::MainKind::Custom);
 	CHECK(local::main_kind_of(glued) == local::MainKind::Custom);
+	CHECK(local::main_kind_of(
+		      {"rtmp_custom", "", "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app"}) ==
+	      local::MainKind::Custom);
 	CHECK(local::main_kind_of(local::ServiceFacts()) == local::MainKind::Custom);
 }
 
@@ -575,4 +654,47 @@ OVERLAY_TEST(YouTubeTargetStoresNoUrl)
 	local::TargetForm form = form_of(stream::Platform::YouTube, "rtmp://stray.example/app", KEY);
 
 	CHECK(local::stored_url(form).empty());
+}
+
+OVERLAY_TEST(AnOwnRtmpToAnIngestTellsTheServerItsPlatform)
+{
+	local::StateInput input;
+	local::StoredTarget youtube_ingest = custom("t1");
+	local::StoredTarget twitch_ingest = custom("t2");
+
+	youtube_ingest.url = "rtmps://a.rtmps.youtube.com/live2";
+	twitch_ingest.url = "rtmps://fra05.contribute.live-video.net/app";
+	input.rows = {row_of(youtube_ingest, multistream::State::Stopped, 0),
+		      row_of(twitch_ingest, multistream::State::Stopped, 0),
+		      row_of(custom("t3"), multistream::State::Stopped, 0),
+		      row_of(youtube("t4", stream::Canvas::Main), multistream::State::Stopped, 0)};
+
+	std::string data = local::state_data(input);
+	json state = json::parse(data);
+
+	CHECK(state["targets"][0]["ingest"] == "youtube");
+	CHECK(state["targets"][1]["ingest"] == "twitch");
+	CHECK(!state["targets"][2].contains("ingest"));
+	CHECK(!state["targets"][3].contains("ingest"));
+	CHECK(local::clean_state(data) == data);
+}
+
+OVERLAY_TEST(TheStateFilterKeepsOnlyAKnownIngestOfAnOwnRtmp)
+{
+	json given = json::parse(local::state_data(local::StateInput()));
+	json strange = {
+		{"id", "t1"},      {"platform", "custom"}, {"label", "live.example"}, {"canvas", "main"},
+		{"enabled", true}, {"state", "off"},       {"ingest", "kick"},
+	};
+	json youtube_row = {
+		{"id", "t2"},      {"platform", "youtube"}, {"label", "YouTube"}, {"canvas", "main"},
+		{"enabled", true}, {"state", "off"},        {"ingest", "twitch"},
+	};
+
+	given["targets"] = json::array({strange, youtube_row});
+
+	json kept = json::parse(local::clean_state(given.dump()));
+
+	CHECK(!kept["targets"][0].contains("ingest"));
+	CHECK(!kept["targets"][1].contains("ingest"));
 }

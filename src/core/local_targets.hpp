@@ -89,6 +89,7 @@ bool own_picture_wanted(const std::vector<StoredTarget> &targets);
  *
  * Заметки:
  * - Вертикаль YouTube при основном YouTube стартует: YouTube ждёт её вторым ключом той же трансляции.
+ * - Площадка цели — `stream::counted_platform`: своя RTMP на приём Twitch при основном Twitch — тоже основной эфир.
  */
 bool is_main_target(const StoredTarget &target, MainKind main);
 
@@ -133,12 +134,12 @@ stream::Target target_of(const StoredTarget &stored, const std::string &key);
 bool youtube_vertical_alone(const std::vector<StoredTarget> &targets);
 
 /*
- * canvas_wanted — нужен ли холст вертикали: включена цель 9:16 или двойной формат, что включил плагин.
+ * canvas_wanted — нужен ли холст вертикали: включена цель 9:16 или двойной формат, чей холст — наш.
  *
  * Заметки:
  * - Холст и его видео поднимаются только тогда: стример без 9:16 не платит за второй рендер.
  */
-bool canvas_wanted(const std::vector<StoredTarget> &targets, bool own_dual_format);
+bool canvas_wanted(const std::vector<StoredTarget> &targets, bool dual_format);
 
 /* on_air_ids — что стартует со стартом основного эфира, без слова сервера: включённые цели. */
 std::vector<std::string> on_air_ids(const std::vector<StoredTarget> &targets);
@@ -160,15 +161,37 @@ struct Live {
 	int kbps = -1;
 	bool main_stream = false;                          // цель на площадке и холсте основного эфира: она не стартует
 	bool unlinked = false;                             // площадка цели не привязана в панели: цель не стартует
+	bool locked = false;                               // площадка вне тарифа комнаты: цель не стартует
 	youtube::Picture picture = youtube::Picture::None; // своя картинка: идёт, уступила или не заказана
 	youtube::Refusal refusal = youtube::Refusal::None; // почему уступила
 };
+
+/*
+ * held — не стартует ли цель с эфиром: она на площадке основного эфира, её площадка не привязана или вне
+ * тарифа.
+ *
+ * Заметки:
+ * - Заслон смотрится только на старте: идущая цель доживает эфир, когда площадку отвязали или тариф сузился.
+ */
+bool held(const Live &live);
+
+/* waits_for_pro — пишет ли строка окна «в Pro»: цель вне тарифа и не идёт; идущая доживает эфир. */
+bool waits_for_pro(const Live &live);
 
 /*
  * wire_state — слово цели на проводе: `off` (выключена), `waiting` (ждёт эфира), `starting`, `live`,
  * `reconnecting`, `failed`.
  */
 const char *wire_state(const StoredTarget &target, const Live &live);
+
+/*
+ * wire_hold — что не даёт включённой цели стартовать: `main` (это сам основной эфир), `unlinked` (площадка не
+ * привязана), `tier` (вне тарифа); ничто не держит — пусто.
+ *
+ * Заметки:
+ * - Идёт только со словом `off`: цель, что уже идёт, заслон не трогает, и причина рядом с `live` солгала бы.
+ */
+const char *wire_hold(const StoredTarget &target, const Live &live);
 
 /* code_word — `OBS_OUTPUT_CONNECT_FAILED` и подобные; успех или неизвестный — пусто. */
 const char *code_word(int code);
@@ -182,6 +205,7 @@ struct Row {
 /* StateInput — всё, из чего собирается событие. */
 struct StateInput {
 	std::vector<Row> rows;
+	bool air = false; // основной эфир идёт: от `STREAMING_STARTED` до `STOPPING`
 	bool dual_format = false;
 	MainKind main = MainKind::Custom;
 	bool vertical_wanted = false;        // нужен холст: цель 9:16 или двойной формат, включённый или заказанный
@@ -196,6 +220,8 @@ struct StateInput {
  * - `verticalWanted` без холста — знак серверу поставить вертикаль самому (`OverlayVerticalSetup`).
  * - `youtubeCanvas` и `picture` цели — своя картинка YouTube: их наличие говорит серверу, что плагин её
  *   умеет.
+ * - `ingest` своей цели — `youtube` или `twitch`, если её адрес — их приём (`stream::counted_platform`):
+ *   сервер судит привязку и тариф тем же словом, что и плагин.
  */
 std::string state_data(const StateInput &input);
 

@@ -101,6 +101,29 @@ bool air_open_after(AirEvent event);
  */
 bool stops_targets(AirEvent event);
 
+/* LateFacts — сигнал выхода цели и чего от неё ждут. */
+struct LateFacts {
+	Signal signal = Signal::Start;
+	bool asked = false;    // плагин уже велел ей остановиться
+	bool air_open = false; // основной эфир идёт
+	bool delayed = false;  // у выхода задержка OBS: «стоп» он принял и до соединения
+};
+
+/*
+ * stops_late — гасить ли цель, что соединилась: ей уже велено остановиться или эфир кончился.
+ *
+ * Заметки:
+ * - `obs_output_stop` у выхода, что ещё соединяется, не делает ничего: площадка соединилась бы после «стоп» и осталась
+ *   в эфире одна. К сигналу `start` соединение кончилось, и погасить её можно сразу.
+ */
+bool stops_late(const LateFacts &facts);
+
+/*
+ * still_connects — цель ещё соединяется: велеть ей остановиться рано, а гасить силой нельзя — поток интерфейса
+ * простоял бы до конца соединения.
+ */
+bool still_connects(State state);
+
 /* is_going — цель идёт или пытается: повторный старт отвечает `already`. */
 bool is_going(State state);
 

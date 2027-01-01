@@ -342,7 +342,7 @@ void ButtonSet::refresh(const DockLive &live)
 			continue;
 		}
 
-		bool armed = live.armed(item.button.id);
+		bool armed = live.armed(item.button);
 		QString tip = armed ? input.word("Native.Confirm") : plain(item.button.label);
 		QString label = armed ? tip : plain(dock::button_text(item.button.label));
 

@@ -37,10 +37,7 @@ RoomLinks read_room_links(const nlohmann::json &given);
 /* room_links_json — связи для `config.json`. */
 nlohmann::json room_links_json(const RoomLinks &links);
 
-/* ingest_platform — чей приём у адреса RTMP: YouTube, Twitch или ничей (Kick, VK, Telegram…). */
-std::optional<stream::Platform> ingest_platform(const std::string &url);
-
-/* needed_link — какую площадку нужно привязать для цели; свободной цели — ничего. */
+/* needed_link — какую площадку нужно привязать для цели (`stream::counted_platform`); свободной цели — ничего. */
 std::optional<stream::Platform> needed_link(stream::Platform platform, const std::string &url);
 
 /* missing_link — площадка, которой цели не хватает привязки; всё есть — ничего. */

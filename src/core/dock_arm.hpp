@@ -20,15 +20,17 @@ enum class Press { Arm, Fire, Ignore };
  *
  * Заметки:
  * - Взведена одна кнопка на все доки: нажатие другой взводит её, а прежняя гаснет.
+ * - Взвод держит кнопку вместе с её `arg`: сменилась карточка под SKIP — это уже другая кнопка, и её
+ *   второе нажатие ещё не было первым.
  * - Время — монотонные часы, которые даёт вызывающий: это отрезки, а не моменты.
  */
 class Arming {
 public:
-	/* press — нажатие кнопки `id` в момент `now`. */
-	Press press(const std::string &id, Clock::time_point now);
+	/* press — нажатие кнопки `id` с аргументом `arg` в момент `now`. */
+	Press press(const std::string &id, const std::string &arg, Clock::time_point now);
 
-	/* armed — кнопка `id` ждёт второго нажатия. */
-	bool armed(const std::string &id, Clock::time_point now) const;
+	/* armed — кнопка `id` с аргументом `arg` ждёт второго нажатия. */
+	bool armed(const std::string &id, const std::string &arg, Clock::time_point now) const;
 
 	/* ends — когда взвод погаснет сам; его нет — пусто. */
 	std::optional<Clock::time_point> ends() const;
@@ -38,6 +40,7 @@ public:
 
 private:
 	std::string id;
+	std::string arg;
 	Clock::time_point at;
 	bool on = false;
 };

@@ -15,9 +15,6 @@ using nlohmann::json;
 
 const size_t HINT_LENGTH = 4;
 const size_t HINTED_KEY = 12; // ключ короче — без подсказки
-const size_t LABEL_LIMIT = 253;
-const int KBPS_LIMIT = 1000000;
-const char *const WIRE_STATES[] = {"off", "waiting", "starting", "live", "reconnecting", "failed"};
 
 /* Coded — код `OBS_OUTPUT_*` и его слово на проводе. */
 struct Coded {
@@ -46,45 +43,6 @@ bool is_name(const std::string &name)
 				     [](unsigned char symbol) { return symbol >= 0x20 && symbol != 0x7f; });
 
 	return name.size() <= NAME_LIMIT && printable;
-}
-
-/* is_label — подпись на проводе: «YouTube» или хост `[a-z0-9.-]`, и ничего больше. */
-bool is_label(const std::string &label)
-{
-	if (label == "YouTube" || label == "Twitch") {
-		return true;
-	}
-
-	if (label.find('.') == std::string::npos) {
-		return false;
-	}
-
-	bool host = std::all_of(label.begin(), label.end(), [](char symbol) {
-		return (symbol >= 'a' && symbol <= 'z') || (symbol >= '0' && symbol <= '9') || symbol == '.' ||
-		       symbol == '-';
-	});
-
-	return !label.empty() && label.size() <= LABEL_LIMIT && host;
-}
-
-/* is_target_id — id цели из окна: `t` и цифры. */
-bool is_target_id(const std::string &id)
-{
-	bool digits = id.size() > 1 &&
-		      std::all_of(id.begin() + 1, id.end(), [](char symbol) { return symbol >= '0' && symbol <= '9'; });
-
-	return id.size() <= stream::ID_LIMIT && !id.empty() && id[0] == 't' && digits;
-}
-
-bool is_code_word(const std::string &word)
-{
-	return std::any_of(std::begin(CODES), std::end(CODES),
-			   [&word](const Coded &coded) { return word == coded.word; });
-}
-
-bool is_wire_state(const std::string &word)
-{
-	return std::find(std::begin(WIRE_STATES), std::end(WIRE_STATES), word) != std::end(WIRE_STATES);
 }
 
 StoredTarget read_target(const json &item)
@@ -120,61 +78,6 @@ bool is_whole(const StoredTarget &target)
 	       is_name(target.name) && target.hint.size() <= HINT_LENGTH;
 }
 
-/* keep_picture — своя картинка строки: `own` или `fallback` у YouTube 16:9, причина — знакомым словом. */
-void keep_picture(const json &given, json &kept)
-{
-	std::string picture = json_text(given, "picture");
-	std::string code = json_text(given, "pictureCode");
-	bool fits = json_text(given, "platform") == "youtube" && json_text(given, "canvas") == "main";
-	bool known = code == "software" || code == "scaling" || code == "sessions" || code == "encoder" ||
-		     code == "canvas";
-
-	if (!fits || (picture != "own" && picture != "fallback")) {
-		return;
-	}
-
-	kept["picture"] = picture;
-
-	if (picture == "fallback" && known) {
-		kept["pictureCode"] = code;
-	}
-}
-
-/* clean_row — строка цели только из своих полей; кривая — null. */
-json clean_row(const json &given)
-{
-	std::string platform = json_text(given, "platform");
-	std::string canvas = json_text(given, "canvas");
-	auto enabled = given.find("enabled");
-	bool known = is_target_id(json_text(given, "id")) &&
-		     (platform == "youtube" || platform == "twitch" || platform == "custom") &&
-		     is_label(json_text(given, "label")) && (canvas == "main" || canvas == "vertical") &&
-		     enabled != given.end() && enabled->is_boolean() && is_wire_state(json_text(given, "state"));
-
-	if (!known) {
-		return nullptr;
-	}
-
-	json kept = {
-		{"id", given["id"]},         {"platform", given["platform"]}, {"label", given["label"]},
-		{"canvas", given["canvas"]}, {"enabled", given["enabled"]},   {"state", given["state"]},
-	};
-	auto kbps = given.find("kbps");
-
-	if (kbps != given.end() && kbps->is_number_integer() && kbps->get<long long>() >= 0 &&
-	    kbps->get<long long>() <= KBPS_LIMIT) {
-		kept["kbps"] = *kbps;
-	}
-
-	if (is_code_word(json_text(given, "code"))) {
-		kept["code"] = given["code"];
-	}
-
-	keep_picture(given, kept);
-
-	return kept;
-}
-
 } // namespace
 
 bool fits_picture(stream::Platform platform, stream::Canvas canvas)
@@ -193,13 +96,13 @@ bool own_picture_wanted(const std::vector<StoredTarget> &targets)
 			   [](const StoredTarget &target) { return target.enabled && wants_picture(target); });
 }
 
-bool canvas_wanted(const std::vector<StoredTarget> &targets, bool own_dual_format)
+bool canvas_wanted(const std::vector<StoredTarget> &targets, bool dual_format)
 {
 	bool vertical = std::any_of(targets.begin(), targets.end(), [](const StoredTarget &target) {
 		return target.enabled && target.canvas == stream::Canvas::Vertical;
 	});
 
-	return vertical || own_dual_format;
+	return vertical || dual_format;
 }
 
 std::string check_form(const TargetForm &form, const StoredTarget *before)
@@ -346,9 +249,19 @@ bool edits_allowed(bool on_air)
 	return !on_air;
 }
 
+bool held(const Live &live)
+{
+	return live.main_stream || live.unlinked || live.locked;
+}
+
+bool waits_for_pro(const Live &live)
+{
+	return live.locked && !live.running;
+}
+
 const char *wire_state(const StoredTarget &target, const Live &live)
 {
-	if (!target.enabled || live.main_stream || (live.unlinked && !live.running)) {
+	if (!target.enabled || live.main_stream || (held(live) && !live.running)) {
 		return "off";
 	}
 
@@ -370,6 +283,19 @@ const char *wire_state(const StoredTarget &target, const Live &live)
 	}
 
 	return "waiting";
+}
+
+const char *wire_hold(const StoredTarget &target, const Live &live)
+{
+	if (!target.enabled || std::string(wire_state(target, live)) != "off") {
+		return "";
+	}
+
+	if (live.main_stream) {
+		return "main";
+	}
+
+	return live.unlinked ? "unlinked" : live.locked ? "tier" : "";
 }
 
 const char *code_word(int code)
@@ -418,6 +344,12 @@ std::string state_data(const StateInput &input)
 			{"state", wire_state(row.target, row.live)},
 		};
 		std::string code = code_word(row.live.code);
+		std::string hold = wire_hold(row.target, row.live);
+		stream::Platform counted = stream::counted_platform(row.target.platform, row.target.url);
+
+		if (row.target.platform == stream::Platform::Custom && counted != stream::Platform::Custom) {
+			item["ingest"] = stream::platform_word(counted);
+		}
 
 		if (row.live.kbps >= 0) {
 			item["kbps"] = row.live.kbps;
@@ -427,12 +359,17 @@ std::string state_data(const StateInput &input)
 			item["code"] = code;
 		}
 
+		if (!hold.empty()) {
+			item["hold"] = hold;
+		}
+
 		put_picture(row.live, item);
 		targets.push_back(item);
 		stored.push_back(row.target);
 	}
 
 	json data = {
+		{"air", input.air},
 		{"targets", targets},
 		{"dualFormat", {{"on", input.dual_format}}},
 		{"youtubeVerticalAlone", youtube_vertical_alone(stored)},
@@ -442,50 +379,6 @@ std::string state_data(const StateInput &input)
 	};
 
 	return data.dump();
-}
-
-std::string clean_state(const std::string &data)
-{
-	json given = json::parse(data, nullptr, false, false);
-	auto list = given.is_object() ? given.find("targets") : given.end();
-	auto alone = given.is_object() ? given.find("youtubeVerticalAlone") : given.end();
-	auto dual = given.is_object() ? given.find("dualFormat") : given.end();
-	bool shaped = given.is_object() && list != given.end() && list->is_array() &&
-		      list->size() <= stream::TARGETS_LIMIT && alone != given.end() && alone->is_boolean() &&
-		      dual != given.end() && dual->is_object();
-	auto dual_on = shaped ? dual->find("on") : given.end();
-	std::string main = shaped ? json_text(given, "main") : "";
-	bool main_known = main == "twitch" || main == "youtube" || main == "custom";
-	auto wanted = shaped ? given.find("verticalWanted") : given.end();
-	bool wanted_known = shaped && wanted != given.end() && wanted->is_boolean();
-
-	if (!shaped || dual_on == dual->end() || !dual_on->is_boolean() || !main_known || !wanted_known) {
-		return "";
-	}
-
-	json targets = json::array();
-
-	for (const json &item : *list) {
-		json kept = item.is_object() ? clean_row(item) : json();
-
-		if (kept.is_null()) {
-			return "";
-		}
-
-		targets.push_back(kept);
-	}
-
-	json kept = {
-		{"targets", targets}, {"dualFormat", {{"on", *dual_on}}}, {"youtubeVerticalAlone", *alone},
-		{"main", main},       {"verticalWanted", *wanted},
-	};
-	std::string canvas = json_text(given.value("youtubeCanvas", json::object()), "state");
-
-	if (canvas == "none" || canvas == "ready" || canvas == "partial") {
-		kept["youtubeCanvas"] = {{"state", canvas}};
-	}
-
-	return kept.dump();
 }
 
 } // namespace overlay::local

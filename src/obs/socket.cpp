@@ -47,6 +47,8 @@ bool Socket::open(const SocketOptions &options)
 	curl_easy_setopt(curl, CURLOPT_CONNECT_ONLY, 2L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, CONNECT_TIMEOUT_MS);
 	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	// поиск имени libcurl не отменяет: без этого обрыв ждал бы ответа DNS, а его ждёт окно OBS
+	curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "overlay-uz-plugin");
 	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
 	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);

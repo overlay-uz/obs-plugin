@@ -58,6 +58,7 @@ if [[ ! -f "${prefix}/lib/cmake/libobs/libobsConfig.cmake" ]]; then
   build_obs
 fi
 
+
 cd "${root}"
 
 cmake --preset "${preset}" -DCMAKE_PREFIX_PATH="${prefix}"

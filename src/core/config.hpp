@@ -7,6 +7,7 @@
 
 #include "dock_ids.hpp"
 #include "local_targets.hpp"
+#include "look_parts.hpp"
 #include "room_flags.hpp"
 #include "room_links.hpp"
 #include "overlay.hpp"
@@ -39,6 +40,7 @@ struct Config {
 	RoomFlags room_flags;                         // что сервер открыл комнате; отвязка закрывает
 	RoomLinks room_links;                         // площадки, привязанные в панели; отвязка стирает
 	zones::Pick preview_zones = zones::Pick::Off; // зоны площадок над картинкой дока «Вертикаль»
+	look::Own look_own;                           // своё в OBS от частей оформления: стингер и фильтр камеры
 };
 
 /* ConfigRead — прочитанные настройки и слова о том, что в файле не так (пусто — всё так). */
@@ -56,6 +58,9 @@ struct ConfigRead {
  *   в OBS подменённый док. Сборка для разработки (`OVERLAY_PLAIN_SERVER`) берёт `ws://` на любом хосте.
  */
 bool is_allowed_server(const std::string &url, bool plain_anywhere);
+
+/* take_pairing — привязка из `from` целиком: токен, флаги комнаты и площадки, привязанные в панели. */
+void take_pairing(Config &config, const Config &from);
 
 /* forget_pairing — отвязка: токена нет, флаги комнаты закрыты; цели и их ключи остаются стримеру. */
 void forget_pairing(Config &config);

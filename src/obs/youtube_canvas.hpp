@@ -20,7 +20,7 @@ namespace overlay {
 
 /* YoutubeOptions — когда холст нужен, кто его держит и кому сказать. */
 struct YoutubeOptions {
-	AppOrigin origin;
+	std::function<AppOrigin()> origin;                 // чьи страницы наши
 	std::function<bool()> wanted;                      // включена цель со своей картинкой, флаг открыт
 	std::function<bool()> busy;                        // цель своей картинки идёт: холст не пересоздаётся
 	std::function<void(obs_canvas_t *canvas)> picture; // док «overlay.uz · YouTube»; пусто — холста нет
@@ -69,6 +69,9 @@ public:
 	/* on_change — сигнал сцены двойника; из любого потока. */
 	void on_change(TwinChange change);
 
+	/* follow_copy — копия перехода OBS за его сменой или правкой (стингер оформления); поток интерфейса. */
+	void follow_copy();
+
 private:
 	void create();
 	void remove();
@@ -93,6 +96,7 @@ private:
 	std::atomic<bool> ready{false};          // холст есть с видео
 	std::atomic<bool> partial{false};        // двойник без части наших страниц
 	std::atomic<bool> rebuild_queued{false}; // пересборка уже ждёт в очереди
+	std::atomic<bool> copy_queued{false};    // новая копия перехода ждёт конца своего
 	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
 };
 

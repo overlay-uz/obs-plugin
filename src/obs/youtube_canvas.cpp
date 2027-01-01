@@ -10,6 +10,8 @@
 
 #include <plugin-support.h>
 
+#include "on_air.hpp"
+
 namespace overlay {
 
 namespace {
@@ -39,33 +41,6 @@ youtube::VideoFacts facts_of(const obs_video_info &video)
 	facts.range = static_cast<int>(video.range);
 
 	return facts;
-}
-
-/* transitioning — идёт ли переход сейчас; перехода нет — нет. */
-bool transitioning(obs_source_t *transition)
-{
-	float time = transition != nullptr ? obs_transition_get_time(transition) : 0.0f;
-
-	return time > 0.0f && time < 1.0f;
-}
-
-/*
- * program_now — что показывает канал 0 основного холста: сцена назначения его перехода (в студийном режиме —
- * её частная копия); затемнение («Fade to Black») — пусто. Новая ссылка.
- */
-obs_source_t *program_now()
-{
-	obs_source_t *output = obs_get_output_source(0);
-
-	if (output == nullptr || obs_source_get_type(output) != OBS_SOURCE_TYPE_TRANSITION) {
-		return output;
-	}
-
-	obs_source_t *active = obs_transition_get_active_source(output);
-
-	obs_source_release(output);
-
-	return active;
 }
 
 /* signature_of — сцена программы и подпись её двойника; затемнение — своё слово. */
@@ -304,20 +279,15 @@ void YoutubeCanvas::check()
 	}
 
 	obs_source_t *output = obs_get_output_source(0);
-	obs_source_t *current = obs_frontend_get_current_transition();
 	bool moved = output != hooked;
-	bool edited = transition_mark(current) != copied_mark;
 
-	obs_source_release(current);
 	obs_source_release(output);
 
 	if (moved) {
 		hook();
 	}
 
-	if (edited && !transitioning(transition)) {
-		swap_transition();
-	}
+	follow_copy();
 
 	obs_source_t *program = program_now();
 	std::string now = signature_of(program, *twin);
@@ -326,6 +296,35 @@ void YoutubeCanvas::check()
 
 	if (!transitioning(transition) && now != last_signature) {
 		rebuild(false);
+	}
+}
+
+/*
+ * follow_copy — переход OBS или его настройки сменились: копия снимается заново, а пока своя копия идёт — через
+ * `RETRY_MS`, одна очередь на раз.
+ */
+void YoutubeCanvas::follow_copy()
+{
+	if (canvas == nullptr || clearing) {
+		return;
+	}
+
+	obs_source_t *current = obs_frontend_get_current_transition();
+	youtube::CopyStep step = youtube::copy_step(transition_mark(current), copied_mark, transitioning(transition));
+
+	obs_source_release(current);
+
+	if (step == youtube::CopyStep::Swap) {
+		swap_transition();
+	}
+
+	if (step == youtube::CopyStep::Wait && !copy_queued.exchange(true)) {
+		later(
+			[this] {
+				copy_queued = false;
+				follow_copy();
+			},
+			RETRY_MS);
 	}
 }
 

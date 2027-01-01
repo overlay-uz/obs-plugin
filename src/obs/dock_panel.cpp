@@ -274,9 +274,9 @@ ViewPanel::ViewPanel(QWidget *parent, DockInput given, FoldMemory memory)
 	restyle();
 }
 
-void ViewPanel::add_configure(const std::string &url)
+void ViewPanel::add_configure(const std::function<std::string()> &page)
 {
-	if (url.empty()) {
+	if (page().empty()) {
 		return;
 	}
 
@@ -286,7 +286,7 @@ void ViewPanel::add_configure(const std::string &url)
 	button->setFlat(true);
 	layout()->addWidget(button);
 	connect(button, &QPushButton::clicked, this,
-		[url] { QDesktopServices::openUrl(QUrl(QString::fromStdString(url))); });
+		[page] { QDesktopServices::openUrl(QUrl(QString::fromStdString(page()))); });
 }
 
 void ViewPanel::changeEvent(QEvent *event)

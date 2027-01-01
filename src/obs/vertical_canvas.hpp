@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-2.0-only */
 
 #pragma once
 
@@ -26,7 +26,8 @@ struct VerticalOptions {
 	std::function<void()> ready;                                          // настройка поставила холст
 	std::function<void(obs_canvas_t *canvas)> picture;                    // доку «Вертикаль»: показан или пусто
 	std::function<void(bool none)> feedless;                              // доку: в сцене нет камеры и игры
-	AppOrigin origin;
+	std::function<AppOrigin()> origin;                                    // чьи страницы наши
+	std::function<void()> dual_followed;                                  // профиль сверен с холстом и изменён
 };
 
 /*
@@ -46,7 +47,12 @@ public:
 	/* start — запомнить, куда говорить; из потока интерфейса, до первого запроса. */
 	void start(VerticalOptions options);
 
-	/* find — найти наш холст по имени: загрузка, смена коллекции, `CANVAS_ADDED` и `…_REMOVED`. */
+	/*
+	 * find — найти наш холст по имени: загрузка, смена коллекции, `CANVAS_ADDED` и `…_REMOVED`.
+	 *
+	 * Заметки:
+	 * - Холст другого плагина приходит и раньше `start`, из его `post_load`: спросить о наших страницах ещё некого.
+	 */
 	void find();
 
 	/*
@@ -72,6 +78,26 @@ public:
 	 *   поднимается только вне эфира.
 	 */
 	void refresh_wanted();
+
+	/*
+	 * follow_dual — двойной формат профиля вслед за холстом (`vertical::follow_plan`); только поток интерфейса.
+	 *
+	 * Заметки:
+	 * - Не раньше `FINISHED_LOADING`, не пока коллекция снимается и не в эфире.
+	 * - Последним словом перед стартом события OBS быть не может: `STREAMING_STARTING` приходит, когда холст из профиля
+	 *   уже прочитан. Поэтому сверка идёт на каждую перемену холста и ещё раз в 10 с.
+	 */
+	void follow_dual();
+
+	/*
+	 * outputs_built — профиль загружен или сменён: запомнить, видят ли выходы OBS улучшенное вещание
+	 * (`vertical::outputs_see`); только поток интерфейса, раньше любой записи в профиль.
+	 *
+	 * Заметки:
+	 * - Запись настроек OBS тоже ставит выходы заново, но события у неё нет: строка о перезапуске тогда простоит до
+	 *   него зря.
+	 */
+	void outputs_built(bool rebuilt);
 
 	/* drop — отпустить свои ссылки: коллекция меняется или OBS выходит. */
 	void drop();
@@ -100,11 +126,13 @@ public:
 
 	/* DualView — что показать в окне: включён ли, можно ли (Twitch), идёт ли эфир. */
 	struct DualView {
-		bool on = false;
+		bool on = false;    // улучшенное вещание включено, и его холст — наш, с видео или ещё без
+		bool waits = false; // снят до возвращения холста: другая коллекция сцен
 		bool available = false;
 		bool on_air = false;
 		bool own_enabled = false; // `EnableMultitrackVideo` включил плагин в этом профиле
 		bool service_ok = false;  // сервис основного эфира — с улучшенным вещанием (Twitch)
+		bool restart = false;     // включён, но OBS увидит его только после перезапуска
 	};
 
 	/* dual_view — двойной формат сейчас; только поток интерфейса. */
@@ -127,6 +155,7 @@ private:
 	std::mutex mutex;               // `last_state`: его читает поток связи после hello
 	obs_canvas_t *canvas = nullptr; // только поток интерфейса
 	std::string last_state;
+	bool built_enabled = true;         // улучшенное вещание, каким его застали выходы OBS; только поток интерфейса
 	std::vector<vertical::Feed> feeds; // входы последней настройки: их обрезка и место; только поток интерфейса
 	ProgramWatch program;
 	std::atomic<bool> clearing{true}; // до `FINISHED_LOADING` коллекции ещё нет

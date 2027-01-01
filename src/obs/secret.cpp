@@ -76,9 +76,12 @@ std::string seal(const std::string &)
 	return "";
 }
 
-std::string unseal(const std::string &)
+std::string unseal(const std::string &sealed)
 {
-	return "";
+	bool ok = false;
+	std::string plain = base64_decode(sealed, ok);
+
+	return ok ? plain : "";
 }
 
 #endif

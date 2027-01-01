@@ -264,4 +264,13 @@ const char *canvas_word(const CanvasFacts &facts)
 	return facts.partial ? "partial" : "ready";
 }
 
+CopyStep copy_step(const std::string &mark, const std::string &copied, bool copy_running)
+{
+	if (mark == copied) {
+		return CopyStep::Keep;
+	}
+
+	return copy_running ? CopyStep::Wait : CopyStep::Swap;
+}
+
 } // namespace overlay::youtube

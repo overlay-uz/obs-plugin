@@ -10,18 +10,14 @@
 #include "../core/frame.hpp"
 #include "../core/overlay.hpp"
 #include "facts.hpp"
+#include "look_filter.hpp"
 #include "frontend_gate.hpp"
 #include "secret.hpp"
-#include "setup_scene.hpp"
-#include "shot.hpp"
 #include "websocket.hpp"
 
 namespace overlay {
 
 namespace {
-
-const char *const DOCK_ID = "overlay-uz";
-const char *const DOCK_TITLE = "overlay.uz";
 
 const char *pair_end_key(PairEnd end)
 {
@@ -43,21 +39,43 @@ const char *pair_end_key(PairEnd end)
 
 } // namespace
 
+void say_line(const std::string &line)
+{
+	obs_log(LOG_INFO, "%s", line.c_str());
+}
+
 void App::load()
 {
 	store.load();
-
-	origin = app_origin(store.config().server);
-	filter = std::make_unique<EventFilter>(origin);
-	limits = std::make_unique<Limits>(obs_facts(), origin);
-
+	take_server();
+	look::register_filter();
 	obs_frontend_add_event_callback(on_frontend_event, this);
 
 	obs_log(LOG_INFO, "loaded (version %s)", PLUGIN_VERSION);
 }
 
+/*
+ * take_server — чей адрес считать нашим: сервер из настроек, а по нему фильтр событий и лимиты запросов.
+ *
+ * Заметки:
+ * - Зовётся и после позднего чтения: связь звонит серверу из файла, и лимиты по умолчанию отказали бы его же адресам.
+ * - Лимиты поток запросов берёт в `finished_loading` и держит до выхода: позже их не пересобрать.
+ */
+void App::take_server()
+{
+	std::lock_guard<std::mutex> lock(filter_mutex);
+
+	origin = app_origin(store.config().server);
+	filter = std::make_unique<EventFilter>(origin);
+	limits = std::make_unique<Limits>(obs_facts(), origin);
+}
+
 void App::post_load()
 {
+	if (store.read_again()) {
+		take_server();
+	}
+
 	panel = panel_version();
 
 	add_dock();
@@ -75,12 +93,18 @@ void App::post_load()
 		link.send_frame(frame);
 	};
 
+	std::function<AppOrigin()> ours = [this] {
+		return origin;
+	};
+
 	meter.start(std::move(meter_options));
 	cues.start();
+	cover.start(ours);
+	clips.start();
 
 	StreamsOptions streams_options;
 
-	streams_options.origin = origin;
+	streams_options.origin = ours;
 	streams_options.own_lines = std::bind(&NativeDocks::show_streams, &native, std::placeholders::_1);
 	streams_options.event = std::bind(&App::on_event, this, std::placeholders::_1, std::placeholders::_2);
 	streams.start(std::move(streams_options));
@@ -111,7 +135,7 @@ void App::add_dock()
 	QWidget *main_window = static_cast<QWidget *>(obs_frontend_get_main_window());
 	DockPanel *panel_widget = new DockPanel(main_window, std::move(actions));
 
-	if (!obs_frontend_add_dock_by_id(DOCK_ID, DOCK_TITLE, panel_widget)) {
+	if (!obs_frontend_add_dock_by_id(PAIR_DOCK_ID, PAIR_DOCK_TITLE, panel_widget)) {
 		obs_log(LOG_ERROR, "OBS refused the dock: another one has its id");
 		delete panel_widget;
 
@@ -149,7 +173,9 @@ void App::add_native_docks()
 	setup.mic_level = [this] {
 		return meter.level();
 	};
-	setup.configure_url = dashboard_url(config.server, DashboardPage::Dock);
+	setup.configure_url = [this] {
+		return dashboard_url(store.config().server, DashboardPage::Dock);
+	};
 
 	options.send = [this](std::string frame) {
 		link.send_frame(std::move(frame));
@@ -173,6 +199,25 @@ void App::add_native_docks()
 }
 
 /*
+ * take_late_settings — OBS загрузилась: настройки, которые не прочитались при загрузке модуля, — ещё раз, раньше
+ * частей и первой записи; адрес сервера, флаги, связи и настройки родного дока, взятые из умолчаний, берутся заново.
+ */
+void App::take_late_settings(enum obs_frontend_event event)
+{
+	if (event != OBS_FRONTEND_EVENT_FINISHED_LOADING || !store.read_again()) {
+		return;
+	}
+
+	take_server();
+
+	Config config = store.config();
+
+	streams.take_room_flags(config.room_flags);
+	streams.take_room_links(config.room_links);
+	native.take_settings(config.docks, config.cues);
+}
+
+/*
  * finished_loading — OBS готов отвечать: звоним, если устройство уже привязано.
  *
  * Заметки:
@@ -192,6 +237,7 @@ void App::finished_loading()
 	};
 
 	worker.start(std::move(worker_options));
+	looks.on_edited([this] { streams.transition_edited(); });
 
 	std::vector<std::string> placed = native.place(store.config().placed);
 
@@ -230,6 +276,8 @@ void App::shut_down()
 	pairing.cancel();
 	link.stop();
 	worker.stop();
+	roads.stop();
+	clips.leave();
 	native.shut();
 	cues.stop();
 
@@ -255,17 +303,23 @@ void App::start_link(const std::string &token)
 	};
 	options.greeted = [this] {
 		streams.after_hello();
+		cover.after_hello();
 	};
 	options.offer = [this](long long session, const std::string &frame) {
 		return worker.offer(session, frame);
 	};
-	options.ended = [this] {
+	options.ended = [this](long long session) {
 		worker.forget();
+		roads.link_ended(session);
+		cover.link_ended();
 	};
 	options.due = [this] {
 		std::lock_guard<std::mutex> lock(filter_mutex);
 
 		return filter->due(Clock::now());
+	};
+	options.bytes = [this] {
+		return roads.due();
 	};
 	options.state = [this](LinkState state) {
 		native.post([this, state] { native.link_state(state); });
@@ -282,6 +336,9 @@ void App::start_link(const std::string &token)
 	};
 	options.revoked = [this] {
 		streams.take_room_flags(RoomFlags());
+		looks.take_flag(false);
+		cover.take_flag(false);
+		clips.take_flag(false);
 		streams.take_room_links(RoomLinks());
 
 		if (dock == nullptr) {
@@ -423,95 +480,18 @@ std::string App::hello()
 	return event_frame("PluginHello", hello_data(facts));
 }
 
-Answer App::run_own(const std::string &type, const std::string &data)
-{
-	OwnHandlers handlers;
-
-	handlers.dock = [this](const std::string &url) {
-		if (dock == nullptr) {
-			return;
-		}
-
-		dock->post([this, url] {
-			if (device_paired) {
-				native.web_dock();
-				dock->show_dock(url);
-			}
-		});
-	};
-	handlers.mic = [this](const MicTarget &target) {
-		if (!target.off) {
-			store.save_mic(target);
-		}
-
-		meter.retarget(target);
-	};
-	handlers.notice = [this](const Update *update) {
-		if (dock == nullptr) {
-			return;
-		}
-
-		bool clear = update == nullptr;
-		Update copy = clear ? Update() : *update;
-
-		dock->post([this, clear, copy] { dock->show_update(clear ? nullptr : &copy); });
-	};
-	handlers.camera_shot = camera_shot;
-	handlers.setup_scene = [this](const setup::Ask &ask) {
-		return setup_scene(ask, origin);
-	};
-	handlers.native = native_handlers();
-	streams.put_handlers(handlers);
-
-	OwnRequest request;
-
-	request.type = type;
-	request.data = data;
-
-	return handle_own(request, origin, handlers);
-}
-
-/*
- * native_handlers — запросы родного дока: из потока запросов в поток интерфейса.
- *
- * Заметки:
- * - Вид для устройства, которое уже отвязано, не рисуется: запрос мог идти к 4002.
- * - Интерфейс рисует только самый новый вид (`next_view`): виды, пришедшие, пока он занят, не копятся.
- */
-dock::DockHandlers App::native_handlers()
-{
-	dock::DockHandlers handlers;
-
-	handlers.view = [this](const dock::View &view) {
-		if (!next_view.put(view)) {
-			return;
-		}
-
-		native.post([this] {
-			std::optional<dock::View> newest = next_view.take();
-
-			if (newest.has_value() && device_paired) {
-				native.take_view(*newest);
-			}
-		});
-	};
-	handlers.ack = [this](const dock::Ack &ack) {
-		native.post([this, ack] { native.take_ack(ack); });
-	};
-	handlers.cue = [this](const dock::Cue &cue) {
-		native.post([this, cue] { native.take_cue(cue); });
-	};
-
-	return handlers;
-}
-
 void App::on_frontend_event(enum obs_frontend_event event, void *param)
 {
 	App *app = static_cast<App *>(param);
 
 	// ворота первыми: к `FINISHED_LOADING` частей выход эфира уже можно спрашивать, к их `EXIT` — уже нельзя
 	take_frontend_event(event);
+	app->take_late_settings(event);
 	app->streams.on_frontend_event(event);
+	app->looks.on_frontend_event(event);
+	app->cover.on_frontend_event(event);
+	app->clips.on_frontend_event(event);
+	app->scene_hold.on_frontend_event(event);
 
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
 		app->finished_loading();

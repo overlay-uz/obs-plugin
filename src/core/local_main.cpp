@@ -9,14 +9,6 @@ namespace overlay::local {
 
 namespace {
 
-/* ends_with — хост кончается доменом: сам домен или его поддомен. */
-bool ends_with(const std::string &host, const std::string &domain)
-{
-	return host == domain ||
-	       (host.size() > domain.size() && host.compare(host.size() - domain.size(), domain.size(), domain) == 0 &&
-		host[host.size() - domain.size() - 1] == '.');
-}
-
 /* server_host — хост адреса сервера любой схемы, в нижнем регистре. */
 std::string server_host(const std::string &url)
 {
@@ -53,15 +45,15 @@ const char *main_word(MainKind main)
 
 MainKind main_kind_of(const ServiceFacts &service)
 {
-	std::string host = server_host(service.server);
+	std::optional<stream::Platform> ingest = stream::ingest_of_host(server_host(service.server));
 
-	if (service.name == "Twitch" || ends_with(host, "twitch.tv") || ends_with(host, "live-video.net")) {
+	if (service.name == "Twitch" || ingest == stream::Platform::Twitch) {
 		return MainKind::Twitch;
 	}
 
 	bool youtube_name = service.name.find("YouTube") != std::string::npos;
 
-	return youtube_name || ends_with(host, "youtube.com") ? MainKind::YouTube : MainKind::Custom;
+	return youtube_name || ingest == stream::Platform::YouTube ? MainKind::YouTube : MainKind::Custom;
 }
 
 std::vector<stream::Platform> offered_platforms(MainKind main)
@@ -84,8 +76,9 @@ std::vector<stream::Platform> offered_platforms(MainKind main)
 bool is_main_target(const StoredTarget &target, MainKind main)
 {
 	bool horizontal = target.canvas == stream::Canvas::Main;
-	bool twitch = main == MainKind::Twitch && target.platform == stream::Platform::Twitch;
-	bool youtube = main == MainKind::YouTube && target.platform == stream::Platform::YouTube;
+	stream::Platform counted = stream::counted_platform(target.platform, target.url);
+	bool twitch = main == MainKind::Twitch && counted == stream::Platform::Twitch;
+	bool youtube = main == MainKind::YouTube && counted == stream::Platform::YouTube;
 
 	return horizontal && (twitch || youtube);
 }

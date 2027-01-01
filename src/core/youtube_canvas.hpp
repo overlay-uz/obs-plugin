@@ -132,4 +132,16 @@ struct CanvasFacts {
 /* canvas_word — `none`, `ready` или `partial` для `youtubeCanvas.state` отчёта. */
 const char *canvas_word(const CanvasFacts &facts);
 
+/* CopyStep — что делать с частной копией перехода OBS в канале холста: оставить, снять заново или ждать. */
+enum class CopyStep { Keep, Swap, Wait };
+
+/*
+ * copy_step — по метке перехода OBS (uuid и настройки) и метке, с которой снята копия.
+ *
+ * Заметки:
+ * - Другая метка — другой переход или новые настройки (файл стингера оформления, его снятие): копия снимается заново,
+ *   но не посреди своего перехода (`copy_running`) — он оборвался бы на картинке YouTube.
+ */
+CopyStep copy_step(const std::string &mark, const std::string &copied, bool copy_running);
+
 } // namespace overlay::youtube

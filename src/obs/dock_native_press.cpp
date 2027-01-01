@@ -27,11 +27,11 @@ void NativeDocks::press(const dock::Button &button)
 {
 	Clock::time_point now = Clock::now();
 
-	if (anchor == nullptr || !has_view || watch.standing(now) || actions.locked(button.id, now)) {
+	if (anchor == nullptr || !has_view || server.down(now) || actions.locked(button.id, now)) {
 		return;
 	}
 
-	if (button.confirm && arming.press(button.id, now) != dock::Press::Fire) {
+	if (button.confirm && arming.press(button.id, button.arg, now) != dock::Press::Fire) {
 		refresh();
 		schedule();
 
@@ -66,7 +66,7 @@ void NativeDocks::toggle(const std::string &id, bool on, bool local)
 		return;
 	}
 
-	if (!has_view || watch.standing(Clock::now()) || actions.locked(id, Clock::now())) {
+	if (!has_view || server.down(Clock::now()) || actions.locked(id, Clock::now())) {
 		return;
 	}
 

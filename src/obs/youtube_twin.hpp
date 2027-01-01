@@ -36,7 +36,7 @@ struct TwinChange {
  */
 class YoutubeTwin {
 public:
-	explicit YoutubeTwin(AppOrigin origin);
+	explicit YoutubeTwin(std::function<AppOrigin()> origin);
 	~YoutubeTwin();
 
 	YoutubeTwin(const YoutubeTwin &) = delete;
@@ -77,7 +77,7 @@ private:
 	void unwatch();
 	void forget_items();
 
-	AppOrigin origin;
+	std::function<AppOrigin()> origin; // чьи страницы наши
 	std::function<void(TwinChange change)> changed;
 	/* BrowserTwin — близнец браузера со своей ссылкой и меткой фильтров оригинала, с которых он снят. */
 	struct BrowserTwin {

@@ -14,6 +14,7 @@
 
 #include "../core/frame.hpp"
 #include "dual_format.hpp"
+#include "frontend_gate.hpp"
 #include "ui_call.hpp"
 #include "vertical_scene.hpp"
 
@@ -145,7 +146,11 @@ void VerticalCanvas::find()
 	}
 
 	obs_canvas_release(old);
-	quiet_ours(options.origin);
+
+	if (options.origin) {
+		quiet_ours(options.origin());
+	}
+
 	refresh_wanted();
 }
 
@@ -172,7 +177,39 @@ void VerticalCanvas::refresh_wanted()
 	}
 
 	obs_scene_release(scene);
+	follow_dual();
 	tell_state();
+}
+
+void VerticalCanvas::follow_dual()
+{
+	if (clearing || !frontend_gate().open()) {
+		return;
+	}
+
+	std::string uuid = gate() == vertical::Gate::Ready ? obs_canvas_get_uuid(canvas) : "";
+	vertical::DualFacts facts = dual_facts(uuid);
+	vertical::DualPlan plan = vertical::follow_plan(facts);
+
+	if (!vertical::plan_writes(facts, plan)) {
+		return;
+	}
+
+	apply_dual(facts, plan);
+	obs_log(LOG_INFO, "the profile's extra canvas follows ours: %s",
+		uuid.empty() ? "our canvas is gone" : "our canvas stands");
+
+	if (options.dual_followed) {
+		options.dual_followed();
+	}
+}
+
+void VerticalCanvas::outputs_built(bool rebuilt)
+{
+	vertical::DualFacts facts = dual_facts("");
+
+	facts.built_enabled = built_enabled;
+	built_enabled = vertical::outputs_see(facts, rebuilt);
 }
 
 /*
@@ -338,7 +375,7 @@ Answer VerticalCanvas::setup_here(const vertical::Setup &setup)
 	}
 
 	ScenePlan plan;
-	int refusal = plan_scene(setup, options.origin, plan);
+	int refusal = plan_scene(setup, options.origin(), plan);
 
 	if (refusal != 0) {
 		release_plan(plan);
@@ -411,14 +448,18 @@ Answer VerticalCanvas::dual_format(bool on)
 VerticalCanvas::DualView VerticalCanvas::dual_view()
 {
 	DualView view;
-	std::string uuid = gate() == vertical::Gate::Ready ? obs_canvas_get_uuid(canvas) : "";
+	vertical::Gate now = gate();
+	std::string uuid = now != vertical::Gate::Missing ? obs_canvas_get_uuid(canvas) : "";
 	vertical::DualFacts facts = dual_facts(uuid);
 
 	view.on = std::string(vertical::dual_word(facts)) == "on";
-	view.available = facts.has_multitrack_url && !uuid.empty();
+	view.waits = facts.waits;
+	view.available = facts.has_multitrack_url && now == vertical::Gate::Ready;
 	view.on_air = facts.streaming;
 	view.own_enabled = facts.own && facts.enabled;
 	view.service_ok = facts.has_multitrack_url;
+	facts.built_enabled = built_enabled;
+	view.restart = vertical::dual_waits_for_restart(facts);
 
 	return view;
 }

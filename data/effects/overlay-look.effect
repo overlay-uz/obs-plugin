@@ -1,0 +1,160 @@
+// Фильтр камеры оформления overlay.uz (`overlay_look_camera`): четыре эффекта, у каждого одна сила `strength` в [0, 1].
+// Техники Grade, Vhs, Night и Scan; `strength` 0 — камера как есть.
+// Вход — линейный премножённый цвет (`OBS_SOURCE_SRGB`): эффект идёт в sRGB без альфы, выход снова линейный и
+// премножённый, так что всё добавленное масштабируется альфой и вырезанная маской часть остаётся пустой.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float strength;
+uniform float elapsed;
+uniform float2 texel;
+
+sampler_state textureSampler {
+	Filter    = Linear;
+	AddressU  = Clamp;
+	AddressV  = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = v_in.uv;
+	return vert_out;
+}
+
+float to_srgb_channel(float u)
+{
+	return (u <= 0.0031308) ? (12.92 * u) : ((1.055 * pow(u, 1.0 / 2.4)) - 0.055);
+}
+
+float to_linear_channel(float u)
+{
+	return (u <= 0.04045) ? (u / 12.92) : pow((u + 0.055) / 1.055, 2.4);
+}
+
+float3 to_srgb(float3 v)
+{
+	return float3(to_srgb_channel(v.r), to_srgb_channel(v.g), to_srgb_channel(v.b));
+}
+
+float3 to_linear(float3 v)
+{
+	return float3(to_linear_channel(v.r), to_linear_channel(v.g), to_linear_channel(v.b));
+}
+
+// picture_at — цвет кадра в sRGB без премножения.
+float3 picture_at(float2 uv)
+{
+	float4 color = image.Sample(textureSampler, uv);
+	float3 straight = color.rgb * ((color.a > 0.0) ? (1.0 / color.a) : 0.0);
+	return to_srgb(straight);
+}
+
+// finished — эффект с силой поверх кадра, обратно в линейный премножённый цвет с альфой входа.
+float4 finished(float3 original, float3 changed, float alpha)
+{
+	float3 mixed = clamp(lerp(original, changed, strength), 0.0, 1.0);
+	return float4(to_linear(mixed) * alpha, alpha);
+}
+
+float luma_of(float3 rgb)
+{
+	return dot(rgb, float3(0.299, 0.587, 0.114));
+}
+
+float grain_at(float2 uv, float seed)
+{
+	return frac(sin(dot(uv + float2(seed, seed * 0.37), float2(12.9898, 78.233))) * 43758.5453);
+}
+
+// Grade — кино: контраст, насыщенность, тёплые света и холодные тени.
+float4 PSGrade(VertData v_in) : TARGET
+{
+	float alpha = image.Sample(textureSampler, v_in.uv).a;
+	float3 rgb = picture_at(v_in.uv);
+	float y = luma_of(rgb);
+	float3 contrast = clamp((rgb - 0.5) * 1.18 + 0.5, 0.0, 1.0);
+	float3 vivid = lerp(float3(y, y, y), contrast, 1.2);
+	float3 tint = lerp(float3(0.92, 1.0, 1.08), float3(1.08, 1.0, 0.9), smoothstep(0.2, 0.8, y));
+	return finished(rgb, vivid * tint, alpha);
+}
+
+// Vhs — плёнка: сдвиг цвета по строке, дрожь строк, бледность и шум.
+float4 PSVhs(VertData v_in) : TARGET
+{
+	float alpha = image.Sample(textureSampler, v_in.uv).a;
+	float row = floor(v_in.uv.y / texel.y / 2.0);
+	float jitter = (grain_at(float2(row, 0.0), floor(elapsed * 24.0)) - 0.5) * texel.x * 3.0 * strength;
+	float bleed = texel.x * 4.0 * strength;
+	float2 uv = float2(v_in.uv.x + jitter, v_in.uv.y);
+	float3 rgb = picture_at(uv);
+	float3 bled = float3(picture_at(uv + float2(bleed, 0.0)).r, rgb.g, picture_at(uv - float2(bleed, 0.0)).b);
+	float y = luma_of(bled);
+	float3 faded = lerp(float3(y, y, y), bled, 0.75) * 0.95 + 0.03;
+	float speck = (grain_at(v_in.uv, frac(elapsed)) - 0.5) * 0.08;
+	return finished(picture_at(v_in.uv), faded + speck, alpha);
+}
+
+// Night — ночное видение: яркость в зелёный, шум и виньетка.
+float4 PSNight(VertData v_in) : TARGET
+{
+	float alpha = image.Sample(textureSampler, v_in.uv).a;
+	float3 rgb = picture_at(v_in.uv);
+	float y = clamp(luma_of(rgb) * 1.6, 0.0, 1.0);
+	float speck = (grain_at(v_in.uv, frac(elapsed)) - 0.5) * 0.12;
+	float2 centre = v_in.uv - 0.5;
+	float vignette = clamp(1.0 - dot(centre, centre) * 1.6, 0.0, 1.0);
+	return finished(rgb, float3(0.1, 1.0, 0.25) * (y + speck) * vignette, alpha);
+}
+
+// Scan — строки монитора: тёмная каждая вторая пара строк и лёгкое свечение.
+float4 PSScan(VertData v_in) : TARGET
+{
+	float alpha = image.Sample(textureSampler, v_in.uv).a;
+	float3 rgb = picture_at(v_in.uv);
+	float band = frac(v_in.uv.y / texel.y / 4.0);
+	float dark = (band < 0.5) ? 0.7 : 1.0;
+	return finished(rgb, rgb * dark * 1.12, alpha);
+}
+
+technique Grade
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSGrade(v_in);
+	}
+}
+
+technique Vhs
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSVhs(v_in);
+	}
+}
+
+technique Night
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSNight(v_in);
+	}
+}
+
+technique Scan
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSScan(v_in);
+	}
+}

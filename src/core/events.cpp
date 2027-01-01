@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "clip_state.hpp"
+#include "cover_state.hpp"
 #include "frame.hpp"
 #include "limits.hpp"
 #include "local_targets.hpp"
@@ -43,6 +45,8 @@ const char *const FORWARDED[] = {
 	"StreamStateChanged",
 	stream::STATE_EVENT,
 	vertical::STATE_EVENT,
+	cover::STATE_EVENT,
+	clip::STATE_EVENT,
 };
 
 /* period_of — как часто уходит событие одного элемента. */
@@ -91,7 +95,8 @@ std::string item_key(const std::string &type, const json &data)
 /* is_own_event — своё событие плагина: его данные плагин собирает сам, и кривые не уходят вовсе. */
 bool is_own_event(const std::string &type)
 {
-	return type == stream::STATE_EVENT || type == vertical::STATE_EVENT;
+	return type == stream::STATE_EVENT || type == vertical::STATE_EVENT || type == cover::STATE_EVENT ||
+	       type == clip::STATE_EVENT;
 }
 
 /* own_event_data — данные своего события только из его полей; кривые — пусто. */
@@ -99,6 +104,14 @@ std::string own_event_data(const std::string &type, const std::string &data)
 {
 	if (type == vertical::STATE_EVENT) {
 		return vertical::clean_state(data);
+	}
+
+	if (type == cover::STATE_EVENT) {
+		return cover::clean_state(data);
+	}
+
+	if (type == clip::STATE_EVENT) {
+		return clip::clean_state(data);
 	}
 
 	return local::clean_state(data);

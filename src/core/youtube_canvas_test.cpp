@@ -266,3 +266,21 @@ OVERLAY_TEST(TheCanvasWordSaysNoneReadyOrPartial)
 
 	CHECK(std::string(overlay::youtube::canvas_word(facts)) == "partial");
 }
+
+OVERLAY_TEST(AStingerPathChangeRecopiesAfterTheRunningTransition)
+{
+	std::string copied = "ours-1|{\"path\":\"C:/a.webm\"}";
+	std::string edited = "ours-1|{\"path\":\"C:/b.webm\"}";
+
+	CHECK(overlay::youtube::copy_step(edited, copied, true) == overlay::youtube::CopyStep::Wait);
+	CHECK(overlay::youtube::copy_step(edited, copied, false) == overlay::youtube::CopyStep::Swap);
+	CHECK(overlay::youtube::copy_step(edited, edited, false) == overlay::youtube::CopyStep::Keep);
+}
+
+OVERLAY_TEST(ClearingTheLookRecopiesThePreviousTransition)
+{
+	std::string copied = "ours-1|{\"path\":\"C:/a.webm\"}";
+	std::string previous = "fade-1|{}";
+
+	CHECK(overlay::youtube::copy_step(previous, copied, false) == overlay::youtube::CopyStep::Swap);
+}

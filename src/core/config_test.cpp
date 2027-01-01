@@ -237,6 +237,68 @@ OVERLAY_TEST(SavedConfigKeepsTheRoomFlags)
 	CHECK(!read.config.room_flags.vertical);
 }
 
+OVERLAY_TEST(SavedConfigKeepsWhatTheLookOwns)
+{
+	overlay::Config config;
+	overlay::look::OwnTransition held;
+
+	held.previous_uuid = "fade-1";
+	config.room_flags.look_obs = true;
+	config.look_own.collections["Main"].transition = held;
+	config.look_own.collections["Main"].camera_source = "cam-1";
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+	overlay::look::CollectionOwn main = overlay::look::own_in(read.config.look_own, "Main");
+
+	CHECK(read.config.room_flags.look_obs);
+	CHECK(main.transition.has_value());
+	CHECK(main.transition->previous_uuid == "fade-1");
+	CHECK(main.camera_source == "cam-1");
+}
+
+OVERLAY_TEST(UnpairingKeepsTheRecordOfWhatTheLookOwns)
+{
+	overlay::Config config;
+
+	config.room_flags.look_obs = true;
+	config.look_own.collections["Main"].camera_source = "cam-1";
+
+	overlay::forget_pairing(config);
+
+	CHECK(!config.room_flags.look_obs);
+	CHECK(overlay::look::own_in(config.look_own, "Main").camera_source == "cam-1");
+}
+
+OVERLAY_TEST(SavedConfigKeepsTheBackgroundRestFlagUntilUnpairing)
+{
+	overlay::Config config;
+
+	config.room_flags.background_rest = true;
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+
+	CHECK(read.config.room_flags.background_rest);
+
+	overlay::forget_pairing(config);
+
+	CHECK(!config.room_flags.background_rest);
+}
+
+OVERLAY_TEST(SavedConfigKeepsTheObsClipsFlagUntilUnpairing)
+{
+	overlay::Config config;
+
+	config.room_flags.obs_clips = true;
+
+	overlay::ConfigRead read = overlay::parse_config(overlay::config_text("", config));
+
+	CHECK(read.config.room_flags.obs_clips);
+
+	overlay::forget_pairing(config);
+
+	CHECK(!config.room_flags.obs_clips);
+}
+
 OVERLAY_TEST(OlderConfigHasTheRoomFlagsClosed)
 {
 	overlay::ConfigRead read = overlay::parse_config("{\"token\":\"x\"}");

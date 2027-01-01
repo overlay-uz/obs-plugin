@@ -308,6 +308,7 @@ OVERLAY_TEST(DualPlanWritesOnlyWhatChanges)
 
 	done.enabled = true;
 	done.extra_canvas = "ours";
+	done.written = "ours";
 	off_air.streaming = true;
 
 	CHECK(!vertical::plan_writes(done, vertical::dual_plan(done)));
@@ -324,6 +325,300 @@ OVERLAY_TEST(DualPlanOffWithNothingOursWritesNothing)
 	facts.extra_canvas = "foreign";
 
 	CHECK(!vertical::plan_writes(facts, vertical::dual_plan(facts)));
+}
+
+namespace {
+
+/* left_behind — профиль с двойным форматом, что включил плагин на холсте «a», а стример уже в другой коллекции сцен. */
+vertical::DualFacts left_behind()
+{
+	vertical::DualFacts facts = twitch();
+
+	facts.on = false;
+	facts.enabled = true;
+	facts.own = true;
+	facts.own_noted = true;
+	facts.extra_canvas = "a";
+	facts.written = "a";
+	facts.our_uuid = "";
+
+	return facts;
+}
+
+/* old_left_behind — то же в профиле 0.6–0.7.x: своего uuid плагин тогда не записывал. */
+vertical::DualFacts old_left_behind()
+{
+	vertical::DualFacts facts = left_behind();
+
+	facts.written = "";
+
+	return facts;
+}
+
+/* after — профиль, каким его оставит план. */
+vertical::DualFacts after(const vertical::DualFacts &facts, const vertical::DualPlan &plan)
+{
+	vertical::DualFacts next = facts;
+
+	if (!vertical::plan_writes(facts, plan)) {
+		return next;
+	}
+
+	next.extra_canvas = plan.set_canvas ? facts.our_uuid : plan.remove_canvas ? "" : facts.extra_canvas;
+	next.enabled = plan.set_enabled ? plan.enabled : facts.enabled;
+	next.own = plan.own;
+	next.own_noted = true;
+	next.written = plan.written;
+	next.waits = plan.waits;
+
+	return next;
+}
+
+/* followed — профиль после сверки с холстом. */
+vertical::DualFacts followed(const vertical::DualFacts &facts)
+{
+	return after(facts, vertical::follow_plan(facts));
+}
+
+/* untouched — ключи OBS остались, как были. */
+bool untouched(const vertical::DualFacts &before, const vertical::DualFacts &now)
+{
+	return now.extra_canvas == before.extra_canvas && now.enabled == before.enabled;
+}
+
+} // namespace
+
+OVERLAY_TEST(ADeadCanvasOfOursLeavesTheProfile)
+{
+	vertical::DualFacts now = followed(left_behind());
+
+	CHECK(now.extra_canvas.empty());
+	CHECK(!now.enabled);
+	CHECK(!now.own);
+	CHECK(now.waits);
+}
+
+OVERLAY_TEST(TheCanvasOfAnotherCollectionTakesThePlaceOfTheDeadOne)
+{
+	vertical::DualFacts facts = left_behind();
+
+	facts.our_uuid = "b";
+
+	vertical::DualFacts now = followed(facts);
+
+	CHECK(now.extra_canvas == "b");
+	CHECK(now.written == "b");
+	CHECK(now.enabled);
+	CHECK(now.own);
+	CHECK(!vertical::plan_writes(now, vertical::follow_plan(now)));
+}
+
+OVERLAY_TEST(TheDoubleFormatComesBackWithTheCanvas)
+{
+	vertical::DualFacts waiting = followed(left_behind());
+
+	CHECK(!vertical::plan_writes(waiting, vertical::follow_plan(waiting)));
+
+	waiting.our_uuid = "b";
+
+	vertical::DualFacts now = followed(waiting);
+
+	CHECK(now.extra_canvas == "b");
+	CHECK(now.enabled);
+	CHECK(now.own);
+	CHECK(!now.waits);
+}
+
+OVERLAY_TEST(EnhancedBroadcastingOfTheStreamerOutlivesOurCanvas)
+{
+	vertical::DualFacts facts = left_behind();
+
+	facts.own = false;
+
+	vertical::DualFacts gone = followed(facts);
+
+	CHECK(gone.extra_canvas.empty());
+	CHECK(gone.enabled);
+	CHECK(gone.waits);
+
+	gone.our_uuid = "b";
+
+	vertical::DualFacts back = followed(gone);
+
+	CHECK(back.extra_canvas == "b");
+	CHECK(back.enabled);
+	CHECK(!back.own);
+}
+
+OVERLAY_TEST(ACanvasTheStreamerChoseIsNeverTouched)
+{
+	vertical::DualFacts alive = left_behind();
+
+	alive.extra_canvas = "theirs";
+	alive.extra_alive = true;
+	alive.our_uuid = "b";
+
+	vertical::DualFacts dead = alive;
+
+	dead.extra_alive = false;
+	dead.our_uuid = "";
+
+	vertical::DualFacts instead = dead;
+
+	instead.waits = true;
+
+	CHECK(untouched(alive, followed(alive)));
+	CHECK(untouched(dead, followed(dead)));
+	CHECK(untouched(instead, followed(instead)));
+	CHECK(!followed(instead).waits);
+}
+
+OVERLAY_TEST(AProfileThePluginNeverWroteStaysAsItIs)
+{
+	vertical::DualFacts facts;
+
+	facts.has_multitrack_url = true;
+	facts.enabled = true;
+	facts.extra_canvas = "theirs";
+	facts.our_uuid = "b";
+
+	CHECK(!vertical::plan_writes(facts, vertical::follow_plan(facts)));
+
+	facts.our_uuid = "";
+
+	CHECK(!vertical::plan_writes(facts, vertical::follow_plan(facts)));
+}
+
+OVERLAY_TEST(ADeadCanvasOfAnOldProfileIsOurs)
+{
+	vertical::DualFacts own = old_left_behind();
+	vertical::DualFacts not_own = old_left_behind();
+
+	not_own.own = false;
+
+	CHECK(followed(own).extra_canvas.empty());
+	CHECK(!followed(own).enabled);
+	CHECK(followed(own).waits);
+	CHECK(followed(not_own).extra_canvas.empty());
+	CHECK(followed(not_own).enabled);
+}
+
+OVERLAY_TEST(AnOldProfileIsJudgedAsOldOnlyOnce)
+{
+	vertical::DualFacts standing = old_left_behind();
+	vertical::DualFacts theirs = old_left_behind();
+
+	standing.our_uuid = "a";
+	standing.extra_alive = true;
+	theirs.extra_canvas = "theirs";
+	theirs.extra_alive = true;
+
+	CHECK(followed(standing).written == "a");
+	CHECK(untouched(standing, followed(standing)));
+
+	vertical::DualFacts later = followed(theirs);
+
+	later.extra_alive = false;
+
+	CHECK(untouched(theirs, later));
+	CHECK(untouched(later, followed(later)));
+}
+
+OVERLAY_TEST(TheFollowerWaitsForTheEndOfTheStream)
+{
+	vertical::DualFacts facts = left_behind();
+
+	facts.streaming = true;
+
+	CHECK(!vertical::plan_writes(facts, vertical::follow_plan(facts)));
+}
+
+OVERLAY_TEST(TheReturnOfTheCanvasWaitsForEnhancedBroadcasting)
+{
+	vertical::DualFacts facts = followed(left_behind());
+
+	facts.our_uuid = "b";
+	facts.has_multitrack_url = false;
+
+	CHECK(!vertical::plan_writes(facts, vertical::follow_plan(facts)));
+	CHECK(followed(facts).waits);
+}
+
+OVERLAY_TEST(SwitchingOffForgetsADeadCanvasAndTheWait)
+{
+	vertical::DualFacts waiting = followed(left_behind());
+	vertical::DualFacts dead = left_behind();
+
+	vertical::DualFacts off = after(waiting, vertical::dual_plan(waiting));
+	vertical::DualFacts off_dead = after(dead, vertical::dual_plan(dead));
+
+	CHECK(!off.waits);
+	CHECK(off_dead.extra_canvas.empty());
+	CHECK(!off_dead.enabled);
+	CHECK(!off_dead.waits);
+
+	off.our_uuid = "b";
+
+	CHECK(!vertical::plan_writes(off, vertical::follow_plan(off)));
+}
+
+OVERLAY_TEST(TheDoubleFormatThatObsHasNotPickedUpWaitsForARestart)
+{
+	vertical::DualFacts late = twitch();
+
+	late.enabled = true;
+	late.own = true;
+	late.built_enabled = false;
+
+	vertical::DualFacts off = late;
+	vertical::DualFacts theirs = late;
+	vertical::DualFacts picked_up = late;
+
+	off.enabled = false;
+	theirs.own = false;
+	picked_up.built_enabled = true;
+
+	CHECK(vertical::dual_waits_for_restart(late));
+	CHECK(!vertical::dual_waits_for_restart(off));
+	CHECK(!vertical::dual_waits_for_restart(theirs));
+	CHECK(!vertical::dual_waits_for_restart(picked_up));
+}
+
+OVERLAY_TEST(TheOutputsSeeEnhancedBroadcastingOnlyWhenObsBuildsThem)
+{
+	vertical::DualFacts copied = twitch();
+
+	copied.enabled = true;
+	copied.built_enabled = false;
+
+	vertical::DualFacts fresh = twitch();
+	vertical::DualFacts youtube = copied;
+	vertical::DualFacts seen = copied;
+
+	fresh.built_enabled = true;
+	youtube.has_multitrack_url = false;
+	seen.built_enabled = true;
+
+	CHECK(vertical::outputs_see(copied, true));
+	CHECK(!vertical::outputs_see(copied, false));
+	CHECK(vertical::outputs_see(seen, false));
+	CHECK(!vertical::outputs_see(fresh, false));
+	CHECK(!vertical::outputs_see(youtube, true));
+}
+
+OVERLAY_TEST(AReturnFromAnotherCollectionNeedsNoRestart)
+{
+	vertical::DualFacts waiting = followed(left_behind());
+
+	waiting.our_uuid = "b";
+
+	vertical::DualFacts back = followed(waiting);
+	vertical::DualFacts started_elsewhere = back;
+
+	started_elsewhere.built_enabled = false;
+
+	CHECK(!vertical::dual_waits_for_restart(back));
+	CHECK(vertical::dual_waits_for_restart(started_elsewhere));
 }
 
 OVERLAY_TEST(OnlyTheVerticalBrowsersHideFromTheMixer)

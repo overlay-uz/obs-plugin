@@ -363,3 +363,27 @@ OVERLAY_TEST(VerticalSetupSeventhInAMinuteIsRefused)
 
 	CHECK(!limits.before(request, start).empty());
 }
+
+/* Темп считается за жизнь OBS, а не за связь: сервер, что просит всё сразу, получает ровно предел. */
+OVERLAY_TEST(ClipRequestsHaveTheirPaces)
+{
+	const std::pair<const char *, int> paces[] = {
+		{"OverlayClips", 30},   {"OverlayClipSave", 30},   {"OverlayClipDrop", 30},
+		{"OverlayClipCut", 30}, {"OverlayClipsFolder", 6},
+	};
+
+	for (const auto &[type, pace] : paces) {
+		FakeObs obs;
+		overlay::Limits limits(obs.facts(), production());
+		overlay::Request request = request_of(type, json::object());
+		overlay::Clock::time_point start = overlay::Clock::now();
+		int passed = 0;
+
+		for (int i = 0; i < 300; i++) {
+			passed += limits.before(request, start + std::chrono::milliseconds(i * 100)).empty() ? 1 : 0;
+		}
+
+		CHECK(passed == pace);
+		CHECK(limits.before(request, start + std::chrono::seconds(60)).empty());
+	}
+}

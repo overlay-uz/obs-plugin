@@ -87,6 +87,7 @@ multistream::Result Multistream::start_shared(const stream::Target &target)
  *   `encode_error`. Своя картинка в этом эфире больше не пробуется.
  * - Обрыв связи или отказ ключа (другой код) кодировщик не чинит: цель остаётся оборванной, как любая, а
  *   своя картинка ждёт следующего старта.
+ * - Старт заново (`StartWay::Restart`): цель шла в этом эфире, и тариф, суженный посреди эфира, её не держит.
  */
 void Multistream::restart_shared(const std::string &id)
 {
@@ -110,7 +111,7 @@ void Multistream::restart_shared(const std::string &id)
 	if (stored != list.end() && stored->enabled) {
 		note_picture(id, {youtube::Picture::Fallback, youtube::Refusal::Encoder});
 		obs_log(LOG_INFO, "multistream target %s: own picture failed on air, the shared one goes", id.c_str());
-		start_stored(*stored);
+		start_stored(*stored, StartWay::Restart);
 	}
 }
 

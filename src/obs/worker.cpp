@@ -104,6 +104,8 @@ void Worker::run()
 
 void Worker::handle(long long frame_session, const std::string &frame)
 {
+	in_hand = frame_session;
+
 	Handled handled = handle_frame(frame, options.handlers);
 	std::string type = printable(handled.type, LOG_TYPE_LIMIT);
 	Clock::time_point now = Clock::now();

@@ -8,9 +8,6 @@
 
 namespace overlay {
 
-namespace {
-
-/* module_config_path — путь в папке настроек плагина; пустое имя — сама папка. */
 std::string module_config_path(const char *file)
 {
 	char *found = obs_module_config_path(file);
@@ -21,111 +18,153 @@ std::string module_config_path(const char *file)
 	return copy;
 }
 
-std::string read_file(const std::string &path)
+FileDoor module_file_door(const char *file)
 {
-	char *text = os_quick_read_utf8_file(path.c_str());
-	std::string copy = text == nullptr ? "" : text;
+	static StartPauses pauses(rest_between_reads);
+	std::string path = module_config_path(file);
+	FileDoor door;
 
-	bfree(text);
+	door.read = [path] {
+		return read_file(path);
+	};
+	door.write = [path](const std::string &text) {
+		return os_quick_write_utf8_file_safe(path.c_str(), text.c_str(), text.size(), false, "tmp", nullptr);
+	};
+	door.wait = [] {
+		return pauses.wait();
+	};
 
-	return copy;
+	os_mkdirs(module_config_path("").c_str());
+
+	return door;
 }
 
-} // namespace
-
+/*
+ * load — чтение при загрузке модуля; короткие повторы у файла, который держит другая программа.
+ *
+ * Заметки:
+ * - Строки журнала без пути: в нём имя пользователя Windows.
+ */
 void Store::load()
 {
 	std::lock_guard<std::mutex> lock(mutex);
+	FileState state = file.load(module_file_door("config.json"));
 
-	path = module_config_path("config.json");
-
-	if (!os_file_exists(path.c_str())) {
-		std::string text = default_config_text();
-
-		os_mkdirs(module_config_path("").c_str());
-		os_quick_write_utf8_file(path.c_str(), text.c_str(), text.size(), false);
+	if (state == FileState::Absent) {
 		obs_log(LOG_INFO, "wrote the default config");
 	}
 
-	std::string text = read_file(path);
-	ConfigRead read = parse_config(text);
-
-	if (!read.problem.empty()) {
-		obs_log(LOG_WARNING, "%s", read.problem.c_str());
+	if (state == FileState::Unread) {
+		obs_log(LOG_WARNING,
+			"the config is there but cannot be read: defaults for now, nothing is written over it");
 	}
 
-	current = read.config;
+	tell_problem();
+}
+
+bool Store::read_again()
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	if (!file.read_again()) {
+		return false;
+	}
+
+	tell_read_late("its settings are back, joined with the changes of this run");
+
+	return true;
 }
 
 Config Store::config()
 {
 	std::lock_guard<std::mutex> lock(mutex);
 
-	return current;
+	return file.config();
 }
 
 void Store::save_mic(const MicTarget &target)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	current.mic = target;
-	write();
+	change([&target](Config &config) { config.mic = target; });
 }
 
 void Store::save_token(const std::string &sealed)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	current.token = sealed;
-	write();
+	change([&sealed](Config &config) { config.token = sealed; });
 }
 
 void Store::forget_pairing()
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	overlay::forget_pairing(current);
-	write();
+	change([](Config &config) { overlay::forget_pairing(config); });
 }
 
 void Store::save_room_flags(const RoomFlags &flags)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	current.room_flags = flags;
-	write();
+	change([&flags](Config &config) { config.room_flags = flags; });
 }
 
 void Store::save_room_links(const RoomLinks &links)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	current.room_links = links;
-	write();
+	change([&links](Config &config) { config.room_links = links; });
 }
 
 void Store::save_targets(const std::vector<local::StoredTarget> &targets)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	current.targets = targets;
-	write();
+	change([&targets](Config &config) { config.targets = targets; });
 }
 
-void Store::save_docks(const std::function<void(Config &config)> &change)
+void Store::save_look_own(const look::Own &own)
 {
-	std::lock_guard<std::mutex> lock(mutex);
-
-	change(current);
-	write();
+	change([&own](Config &config) { config.look_own = own; });
 }
 
-void Store::write()
+void Store::save_docks(const std::function<void(Config &config)> &edit)
 {
-	std::string text = config_text(read_file(path), current);
+	change(edit);
+}
 
-	if (!os_quick_write_utf8_file_safe(path.c_str(), text.c_str(), text.size(), false, "tmp", nullptr)) {
+/*
+ * change — правка и запись под замком; непрочитанный файл читается перед записью ещё раз (`ConfigFile`).
+ *
+ * Заметки:
+ * - Прочитался здесь — запуск уже взял умолчания, и связь по файлу поднимет только старт OBS. Журнал не говорит
+ *   «следующий»: запись доков на `FINISHED_LOADING` идёт раньше, чем запуск берёт токен.
+ */
+void Store::change(const std::function<void(Config &config)> &edit)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	bool waited = file.is_unread();
+	SaveWord word = file.change(edit);
+
+	if (waited && !file.is_unread()) {
+		tell_read_late("its settings are in memory, but only a start of OBS raises the link by them");
+	}
+
+	if (word == SaveWord::Waits) {
+		obs_log(LOG_WARNING, "the config still cannot be read: the change waits in memory");
+	}
+
+	if (word == SaveWord::Failed) {
 		obs_log(LOG_WARNING, "could not save the config");
+	}
+}
+
+/* tell_read_late — файл прочитался не сразу: что из него в силе уже сейчас и какие цели не поместились. */
+void Store::tell_read_late(const char *effect)
+{
+	obs_log(LOG_INFO, "the config is read at last: %s", effect);
+
+	for (const std::string &target : file.left_out()) {
+		obs_log(LOG_WARNING, "multistream target %s: no room for it, the config holds eight already",
+			target.c_str());
+	}
+
+	tell_problem();
+}
+
+void Store::tell_problem()
+{
+	if (!file.problem().empty()) {
+		obs_log(LOG_WARNING, "%s", file.problem().c_str());
 	}
 }
 

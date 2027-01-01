@@ -57,20 +57,33 @@ OVERLAY_TEST(RoomLinksReadBackFromTheirJson)
 
 OVERLAY_TEST(IngestHostsOfObsServicesBelongToTheirPlatforms)
 {
-	CHECK(overlay::ingest_platform("rtmp://a.rtmp.youtube.com/live2") == Platform::YouTube);
-	CHECK(overlay::ingest_platform("rtmps://A.RTMPS.YOUTUBE.COM:443/live2") == Platform::YouTube);
-	CHECK(overlay::ingest_platform("rtmp://live.twitch.tv/app") == Platform::Twitch);
-	CHECK(overlay::ingest_platform("rtmps://fra05.contribute.live-video.net/app") == Platform::Twitch);
-	CHECK(overlay::ingest_platform("rtmps://ingest.global-contribute.live-video.net:443/app") == Platform::Twitch);
+	CHECK(overlay::stream::ingest_platform("rtmp://a.rtmp.youtube.com/live2") == Platform::YouTube);
+	CHECK(overlay::stream::ingest_platform("rtmps://A.RTMPS.YOUTUBE.COM:443/live2") == Platform::YouTube);
+	CHECK(overlay::stream::ingest_platform("rtmp://live.twitch.tv/app") == Platform::Twitch);
+	CHECK(overlay::stream::ingest_platform("rtmps://fra05.contribute.live-video.net/app") == Platform::Twitch);
+	CHECK(overlay::stream::ingest_platform("rtmps://ingest.global-contribute.live-video.net:443/app") ==
+	      Platform::Twitch);
 }
 
 OVERLAY_TEST(OtherHostsAreFree)
 {
-	CHECK(!overlay::ingest_platform("rtmps://live-video.net/app").has_value());
-	CHECK(!overlay::ingest_platform("rtmp://notyoutube.com/live").has_value());
-	CHECK(!overlay::ingest_platform("rtmp://youtube.com.evil.example/live").has_value());
-	CHECK(!overlay::ingest_platform("rtmp://ovsu.okcdn.ru/input").has_value());
-	CHECK(!overlay::ingest_platform("not a url").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmps://live-video.net/app").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://notyoutube.com/live").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://youtube.com.evil.example/live").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://ovsu.okcdn.ru/input").has_value());
+	CHECK(!overlay::stream::ingest_platform("not a url").has_value());
+}
+
+OVERLAY_TEST(OnlyTwitchsListedIvsHostsAreTwitch)
+{
+	CHECK(overlay::stream::ingest_platform("rtmp://ingest.global-contribute.live-video.net/app") ==
+	      Platform::Twitch);
+	CHECK(overlay::stream::ingest_platform("rtmp://euc10.contribute.live-video.net/app") == Platform::Twitch);
+	CHECK(!overlay::stream::ingest_platform("rtmps://fa723fc1b171.global-contribute.live-video.net:443/app")
+		       .has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://a.b.contribute.live-video.net/app").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://contribute.live-video.net/app").has_value());
+	CHECK(!overlay::stream::ingest_platform("rtmp://global-contribute.live-video.net/app").has_value());
 }
 
 OVERLAY_TEST(YoutubeAndTwitchTargetsNeedTheirLink)

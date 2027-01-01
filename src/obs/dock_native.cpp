@@ -22,7 +22,8 @@ namespace overlay {
 
 namespace {
 
-const int TICK_MS = 1000; // `{t}` и аптайм идут по секундам
+const int TICK_MS = 1000;                  // `{t}` и аптайм идут по секундам
+const char *const SERVER_CUE = "dock-hub"; // сигнал о сервере — тот же, что у веб-дока
 const char *const TITLE_PREFIX = "overlay.uz \xC2\xB7 ";
 
 /* once_maker — ключи действий `<метка>.<номер>`: метка своя у каждого запуска OBS. */
@@ -128,6 +129,18 @@ void NativeDocks::add_docks(const NativeSetup &setup, NativeOptions given)
 }
 
 /*
+ * take_settings — `config.json` прочитался после `post_load`: дальше доки живут по нему, а не по умолчаниям.
+ *
+ * Заметки:
+ * - Нового дока здесь не заводят: раскладку OBS уже вернул, и место запомненному он даст только при следующем запуске.
+ */
+void NativeDocks::take_settings(const std::vector<dock::DockInfo> &known, bool cues_on)
+{
+	remembered = known;
+	cues = cues_on;
+}
+
+/*
  * place — первый показ: OBS кладёт новый док плавающим и скрытым, и раскладка стримера его не знает.
  *
  * Заметки:
@@ -198,6 +211,8 @@ void NativeDocks::take_view(const dock::View &next)
 
 	view = next;
 	has_view = true;
+	on_web = false;
+	server.seen(next.life, now);
 	clock.anchor(next.at, now);
 	data_time = QTime::currentTime().toString("HH:mm:ss");
 
@@ -265,6 +280,10 @@ void NativeDocks::take_cue(const dock::Cue &cue)
 {
 	cues_heard++;
 
+	if (cue.name == SERVER_CUE) {
+		hub_volume = cue.volume;
+	}
+
 	if (cues) {
 		options.cue(cue);
 	}
@@ -273,10 +292,10 @@ void NativeDocks::take_cue(const dock::Cue &cue)
 void NativeDocks::link_state(LinkState state)
 {
 	if (state == LinkState::Connected) {
-		watch.found();
+		server.found();
 		actions.linked();
 	} else {
-		watch.lost(Clock::now());
+		server.lost(Clock::now());
 		arming.clear();
 	}
 
@@ -292,7 +311,8 @@ void NativeDocks::unpaired()
 
 	actions.clear();
 	arming.clear();
-	watch.found();
+	server.forget();
+	on_web = false;
 	view = dock::View();
 	has_view = false;
 	tick->stop();
@@ -321,6 +341,7 @@ void NativeDocks::web_dock()
 	arming.clear();
 	view = dock::View();
 	has_view = false;
+	on_web = true;
 	tick->stop();
 	show_notes("Native.WebOnly");
 	options.live_mode(false);
@@ -353,12 +374,12 @@ void NativeDocks::wake()
 	schedule();
 }
 
-/* schedule — разбудить себя к ближайшему сроку: ответ, отпирание, конец взвода или тревога связи. */
+/* schedule — разбудить себя к ближайшему сроку: ответ, отпирание, конец взвода, тревога о сервере или её сигнал. */
 void NativeDocks::schedule()
 {
 	std::vector<Clock::time_point> moments;
 
-	for (std::optional<Clock::time_point> moment : {actions.next(), arming.ends(), watch.due()}) {
+	for (std::optional<Clock::time_point> moment : {actions.next(), arming.ends(), server.due(Clock::now())}) {
 		if (moment.has_value() && *moment > Clock::now()) {
 			moments.push_back(*moment);
 		}
@@ -380,20 +401,19 @@ void NativeDocks::refresh()
 {
 	Clock::time_point now = Clock::now();
 	DockLive live;
-	bool down = watch.standing(now);
 
 	live.locked = [this, now](const std::string &id) {
 		return actions.locked(id, now);
 	};
-	live.armed = [this, now](const std::string &id) {
-		return arming.armed(id, now);
+	live.armed = [this, now](const dock::Button &button) {
+		return arming.armed(button.id, button.arg, now);
 	};
 	live.server_now = clock.now(now);
 	live.cues = cues;
 
-	QString alarm = !down                 ? QString()
-			: data_time.isEmpty() ? word("Native.LinkDown")
-					      : word("Native.LinkDownSince").arg(data_time);
+	QString alarm = alarm_text(now);
+
+	sound(now);
 
 	for (const auto &entry : panels) {
 		if (entry.second != nullptr) {
@@ -401,6 +421,30 @@ void NativeDocks::refresh()
 			entry.second->refresh(live);
 		}
 	}
+}
+
+/*
+ * sound — сигнал о пропавшем сервере и о сервере, что падает по кругу: о себе он сказать не может.
+ *
+ * Заметки:
+ * - Комната с веб-доком молчит здесь: тот звучит сам, и сигнал был бы двойным.
+ * - Паузы идут и при выключенных сигналах: включённые посреди беды не начинают её заново.
+ */
+void NativeDocks::sound(Clock::time_point now)
+{
+	if (!on_web && server.ring(now) && cues) {
+		options.cue({SERVER_CUE, hub_volume});
+	}
+}
+
+/* alarm_text — строка своей тревоги вверху доков; тревоги нет — пусто. */
+QString NativeDocks::alarm_text(Clock::time_point now) const
+{
+	if (server.down(now)) {
+		return data_time.isEmpty() ? word("Native.LinkDown") : word("Native.LinkDownSince").arg(data_time);
+	}
+
+	return server.looping(now) ? word("Native.Restarting") : QString();
 }
 
 void NativeDocks::show_notes(const char *key)

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,7 +49,7 @@ bool is_key(const std::string &key);
 bool is_twitch_key(const std::string &key);
 
 /*
- * is_twitch_server — сервер цели Twitch: `auto` или адрес приёма Twitch (`*.live-video.net`, `*.twitch.tv`).
+ * is_twitch_server — сервер цели Twitch: `auto` или адрес приёма Twitch (`ingest_platform`).
  *
  * Заметки:
  * - Выход Twitch — сервис `rtmp_common` OBS с этим сервером: «Авто» OBS разрешает так же, как у основного эфира.
@@ -72,6 +73,22 @@ bool is_id(const std::string &id);
 
 /* host_of — хост адреса цели в нижнем регистре, без порта: его показывает окно. */
 std::string host_of(const std::string &url);
+
+/* ingest_of_host — чей приём у хоста (в нижнем регистре): YouTube, Twitch или ничей (Kick, VK, Telegram…). */
+std::optional<Platform> ingest_of_host(const std::string &host);
+
+/* ingest_platform — чей приём у адреса RTMP: `ingest_of_host` его хоста. */
+std::optional<Platform> ingest_platform(const std::string &url);
+
+/*
+ * counted_platform — площадка цели для привязки и тарифа: своя RTMP на приём YouTube или Twitch — та
+ * площадка, своя на любой другой адрес — `Custom`.
+ *
+ * Заметки:
+ * - Одно слово на оба правила: и привязка, и тариф (`tier_allows`), и сервер (`ingest` в отчёте) судят
+ *   цель по нему, так что своя RTMP на YouTube на Free и нужна привязки, и в тарифе.
+ */
+Platform counted_platform(Platform platform, const std::string &url);
 
 /* key_hint — последние 4 знака ключа: окно пишет `••••` и их. */
 std::string key_hint(const std::string &key);

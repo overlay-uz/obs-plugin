@@ -19,7 +19,7 @@ namespace overlay {
 /* DockLive — что меняется между видами: запертые и взведённые кнопки и часы сервера. */
 struct DockLive {
 	std::function<bool(const std::string &id)> locked;
-	std::function<bool(const std::string &id)> armed;
+	std::function<bool(const dock::Button &button)> armed;
 	long long server_now = 0;
 	bool cues = true; // свой переключатель сигналов плагина
 };

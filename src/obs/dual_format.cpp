@@ -20,6 +20,8 @@ const char *const CANVAS_KEY = "MultitrackExtraCanvas";
 const char *const CONFIGURATION_URL = "multitrack_video_configuration_url";
 const char *const OWN_SECTION = "OverlayUz";
 const char *const OWN_KEY = "DualFormatOwn";
+const char *const WRITTEN_KEY = "DualFormatCanvas";
+const char *const WAITS_KEY = "DualFormatWaits";
 
 bool has_configuration_url()
 {
@@ -37,6 +39,25 @@ bool has_configuration_url()
 	return has;
 }
 
+/* text_of — строка профиля; ключа нет — пусто. */
+std::string text_of(config_t *profile, const char *section, const char *key)
+{
+	const char *text = config_get_string(profile, section, key);
+
+	return text != nullptr ? text : "";
+}
+
+/* canvas_alive — есть ли в OBS холст с этим uuid; удалённый не считается. */
+bool canvas_alive(const std::string &uuid)
+{
+	obs_canvas_t *canvas = uuid.empty() ? nullptr : obs_get_canvas_by_uuid(uuid.c_str());
+	bool alive = canvas != nullptr && !obs_canvas_removed(canvas);
+
+	obs_canvas_release(canvas);
+
+	return alive;
+}
+
 } // namespace
 
 vertical::DualFacts dual_facts(const std::string &canvas_uuid)
@@ -49,11 +70,13 @@ vertical::DualFacts dual_facts(const std::string &canvas_uuid)
 	facts.our_uuid = canvas_uuid;
 
 	if (profile != nullptr) {
-		const char *canvas = config_get_string(profile, SECTION, CANVAS_KEY);
-
 		facts.enabled = config_get_bool(profile, SECTION, ENABLED_KEY);
 		facts.own = config_get_bool(profile, OWN_SECTION, OWN_KEY);
-		facts.extra_canvas = canvas != nullptr ? canvas : "";
+		facts.own_noted = config_has_user_value(profile, OWN_SECTION, OWN_KEY);
+		facts.written = text_of(profile, OWN_SECTION, WRITTEN_KEY);
+		facts.waits = config_get_bool(profile, OWN_SECTION, WAITS_KEY);
+		facts.extra_canvas = text_of(profile, SECTION, CANVAS_KEY);
+		facts.extra_alive = canvas_alive(facts.extra_canvas);
 	}
 
 	return facts;
@@ -95,6 +118,8 @@ Answer apply_dual(const vertical::DualFacts &facts, const vertical::DualPlan &pl
 	}
 
 	config_set_bool(profile, OWN_SECTION, OWN_KEY, plan.own);
+	config_set_string(profile, OWN_SECTION, WRITTEN_KEY, plan.written.c_str());
+	config_set_bool(profile, OWN_SECTION, WAITS_KEY, plan.waits);
 	config_save_safe(profile, "tmp", nullptr);
 
 	vertical::DualFacts now = dual_facts(facts.our_uuid);

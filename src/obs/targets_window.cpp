@@ -6,6 +6,7 @@
 #include "target_form.hpp"
 
 #include <algorithm>
+#include <optional>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -30,7 +31,7 @@ namespace overlay {
 
 namespace {
 
-/* dual_note_key — строка под двойным форматом: эфир, холст ставится, цена или почему нельзя. */
+/* dual_note_key — строка под двойным форматом: эфир, холст ставится, почему нельзя, ждёт перезапуска или цена. */
 const char *dual_note_key(const DualLine &line)
 {
 	if (line.on_air) {
@@ -41,7 +42,11 @@ const char *dual_note_key(const DualLine &line)
 		return "Targets.DualSetting";
 	}
 
-	return line.available || line.service_ok ? "Targets.DualCost" : "Targets.DualUnavailable";
+	if (!line.available && !line.service_ok) {
+		return "Targets.DualUnavailable";
+	}
+
+	return line.restart ? "Targets.DualRestart" : "Targets.DualCost";
 }
 
 /* target_line — строка цели в списке: площадка или хост, холст, подпись и `••••` с подсказкой. */
@@ -93,6 +98,10 @@ QString row_text(const local::Row &row, bool is_main, bool live)
 		second << word(needed == stream::Platform::Twitch ? "Targets.NeedsTwitch" : "Targets.NeedsYouTube");
 	}
 
+	if (local::waits_for_pro(row.live)) {
+		second << word("Targets.InPro");
+	}
+
 	if (row.live.picture != youtube::Picture::None) {
 		second << word(row.live.picture == youtube::Picture::Own ? "Targets.PictureOn"
 									 : "Targets.PictureFallback");
@@ -142,7 +151,8 @@ private:
 	void build();
 	void add_buttons(QVBoxLayout *layout);
 	void edit(bool adding);
-	void saved(const std::string &refusal);
+	void saved(const SaveAnswer &answer);
+	void tell(QMessageBox::Icon icon, const std::string &key);
 	void toggled(QListWidgetItem *item);
 	void dual_toggled(bool on);
 
@@ -250,7 +260,7 @@ void Window::refresh()
 				    : (item->flags() | Qt::ItemIsUserCheckable));
 		item->setCheckState(target.enabled ? Qt::Checked : Qt::Unchecked);
 
-		if (is_main || row.live.unlinked) {
+		if (local::held(row.live)) {
 			item->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
 		}
 	}
@@ -274,28 +284,51 @@ void Window::edit(bool adding)
 {
 	int index = list->currentRow();
 	bool chosen = index >= 0 && static_cast<size_t>(index) < shown.size();
-	const local::StoredTarget *current = adding || !chosen ? nullptr : &shown[static_cast<size_t>(index)];
+	std::optional<local::StoredTarget> current; // своя копия: `shown` собирают заново и под открытой формой
 	local::TargetForm form;
 
-	FormContext context = {current, actions.main(), actions.twitch_servers(), actions.picture()};
+	if (!adding && chosen) {
+		current = shown[static_cast<size_t>(index)];
+	}
 
-	if ((!adding && current == nullptr) || actions.on_air() || !ask_form(this, context, form)) {
+	FormContext context = {current ? &*current : nullptr, actions.main(), actions.twitch_servers(),
+			       actions.picture()};
+
+	if ((!adding && !current) || actions.on_air() || !ask_form(this, context, form)) {
 		return;
 	}
 
-	std::string refusal = actions.save(current != nullptr ? current->id : "", form);
+	SaveAnswer answer = actions.save(current ? current->id : "", form);
 
 	wipe(form.key);
-	saved(refusal);
+	saved(answer);
 }
 
-void Window::saved(const std::string &refusal)
+/* saved — ответ на правку: отказ — предупреждением, заметка «в Pro» — сразу, поверх уже серой строки. */
+void Window::saved(const SaveAnswer &answer)
 {
-	if (!refusal.empty()) {
-		QMessageBox::warning(this, word("Targets.Title"), word(refusal.c_str()));
-	}
-
 	refresh();
+
+	if (!answer.refusal.empty()) {
+		tell(QMessageBox::Warning, answer.refusal);
+	} else if (!answer.note.empty()) {
+		tell(QMessageBox::Information, answer.note);
+	}
+}
+
+/*
+ * tell — сообщение поверх окна целей: показывается, никого не держит и удаляется само, когда его закрыли.
+ *
+ * Заметки:
+ * - Не `QMessageBox::warning` и её соседи: те держат сообщение на стеке, пока крутится их `exec`, и OBS, удаляя окно
+ *   целей вместе с детьми, освободила бы память стека.
+ */
+void Window::tell(QMessageBox::Icon icon, const std::string &key)
+{
+	QMessageBox *box = new QMessageBox(icon, word("Targets.Title"), word(key.c_str()), QMessageBox::Ok, this);
+
+	box->setAttribute(Qt::WA_DeleteOnClose);
+	box->open();
 }
 
 void Window::toggled(QListWidgetItem *item)
@@ -310,20 +343,14 @@ void Window::toggled(QListWidgetItem *item)
 
 	form.enabled = item->checkState() == Qt::Checked;
 
-	std::string refusal = actions.save(shown[static_cast<size_t>(index)].id, form);
+	SaveAnswer answer = actions.save(shown[static_cast<size_t>(index)].id, form);
 
-	QTimer::singleShot(0, this, [this, refusal] { saved(refusal); });
+	QTimer::singleShot(0, this, [this, answer] { saved(answer); });
 }
 
 void Window::dual_toggled(bool on)
 {
-	std::string refusal = actions.set_dual(on);
-
-	if (!refusal.empty()) {
-		QMessageBox::warning(this, word("Targets.Title"), word(refusal.c_str()));
-	}
-
-	refresh();
+	saved({actions.set_dual(on), ""});
 }
 
 QPointer<Window> &opened()

@@ -1,7 +1,7 @@
 overlay.uz OBS plugin — third-party notices
 
 The plugin itself is licensed under the GNU General Public License, version 2 or (at your option)
-any later version: see LICENSE. Two of its files adapt code of GPL-2.0-only works and are
+any later version: see LICENSE. Ten of its files adapt code of GPL-2.0-only works and are
 GPL-2.0-only themselves (see below), so the plugin as a whole is distributed under version 2. It
 contains or is built from the third-party works below.
 
@@ -50,16 +50,34 @@ GNU General Public License, version 2 or later (see LICENSE).
 -------------------------------------------------------------------------------
 obs-multi-rtmp (sorayuki), commit 11f14ef
 https://github.com/sorayuki/obs-multi-rtmp
-Adapted in src/obs/multistream_output.cpp: building an rtmp_output on the main stream's encoders.
-GNU General Public License, version 2 (see LICENSE); that file is GPL-2.0-only.
+Adapted in src/obs/multistream_output.cpp and src/obs/multistream_output.hpp: building an rtmp_output on
+the main stream's encoders (push-widget.cpp).
+GNU General Public License, version 2 (see LICENSE); those files are GPL-2.0-only.
 -------------------------------------------------------------------------------
 
 -------------------------------------------------------------------------------
 Aitum Vertical (Aitum, Exeldro), commit d7e88a5
 https://github.com/Aitum/obs-vertical-canvas
-Adapted in src/obs/vertical_canvas.cpp and src/obs/multistream_output.cpp: finding the canvas by name,
-its video copy, and the enhanced broadcasting track of the canvas video.
+Adapted in:
+  src/obs/vertical_canvas.cpp, src/obs/vertical_canvas.hpp: finding or creating the canvas by name, its
+    video copy (vertical-canvas.cpp);
+  src/obs/multistream_output.cpp, src/obs/multistream_output.hpp: the enhanced broadcasting track of the
+    canvas video;
+  src/obs/canvas_dock.cpp, src/obs/canvas_dock.hpp: the canvas dock (vertical-canvas.cpp);
+  src/obs/preview_display.cpp, src/obs/preview_display.hpp: the OBS display inside a widget (qt-display);
+  src/obs/preview_zones.cpp, src/obs/preview_zones.hpp: the safe-zone drawing over the canvas
+    (display-helpers.hpp).
 GNU General Public License, version 2 (see LICENSE); those files are GPL-2.0-only.
+-------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------
+OBS Studio 32.0.4 (the frontend and the filters)
+https://github.com/obsproject/obs-studio
+Adapted in src/obs/preview_display.cpp (OBSQTDisplay, SurfaceEventFilter, OBSBasic::RenderMain),
+src/obs/youtube_canvas.cpp (OBSBasic_Transitions.cpp, OBSCanvas.cpp), src/obs/youtube_twin.cpp (the studio
+mode's scene copy) and src/obs/look_filter.cpp (color-grade-filter.c).
+GNU General Public License, version 2 or later (see LICENSE); preview_display.* are GPL-2.0-only through
+Aitum Vertical above, the others stay GPL-2.0-or-later.
 -------------------------------------------------------------------------------
 
 -------------------------------------------------------------------------------

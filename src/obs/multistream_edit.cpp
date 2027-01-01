@@ -15,17 +15,19 @@ namespace overlay {
  *
  * Заметки:
  * - Открытый ключ живёт до печати DPAPI; в файл идёт печать и последние 4 знака.
+ * - Отказ без привязки и заметка «в Pro» — из `save_answer`, того же правила, что держит старт.
  */
-std::string Multistream::save(const std::string &id, const local::TargetForm &form)
+SaveAnswer Multistream::save(const std::string &id, const local::TargetForm &form)
 {
 	std::vector<local::StoredTarget> list = targets();
 	auto known =
 		std::find_if(list.begin(), list.end(), [&id](const local::StoredTarget &one) { return one.id == id; });
 	bool adding = known == list.end();
+	SaveAnswer answer = save_answer(form, hold_facts());
 	std::string refusal = local::check_form(form, adding ? nullptr : &*known);
 
-	if (refusal.empty() && form.enabled && missing_link(form.platform, form.url, options.links()).has_value()) {
-		refusal = "Targets.NeedsLink";
+	if (refusal.empty()) {
+		refusal = answer.refusal;
 	}
 
 	if (!local::edits_allowed(on_air())) {
@@ -43,7 +45,7 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 	}
 
 	if (!refusal.empty()) {
-		return refusal;
+		return {refusal, ""};
 	}
 
 	local::StoredTarget before = adding ? local::StoredTarget() : *known;
@@ -68,7 +70,7 @@ std::string Multistream::save(const std::string &id, const local::TargetForm &fo
 	store.save_targets(list);
 	forget_code(after.id);
 
-	return "";
+	return {"", answer.note};
 }
 
 void Multistream::remove(const std::string &id)
@@ -91,6 +93,11 @@ void Multistream::remove(const std::string &id)
 } // namespace overlay
 
 namespace overlay {
+
+bool Multistream::air() const
+{
+	return air_open;
+}
 
 bool Multistream::on_air()
 {

@@ -115,7 +115,7 @@ overlay::Answer run(const char *type, const json &data, Spy &spy)
 
 } // namespace
 
-OVERLAY_TEST(OwnRequestsAreTheTenOfTheWire)
+OVERLAY_TEST(OwnRequestsAreTheTwentyOfTheWire)
 {
 	CHECK(overlay::is_own("OverlayDockView"));
 	CHECK(overlay::is_own("OverlayDock"));
@@ -133,7 +133,9 @@ OVERLAY_TEST(OwnRequestsAreTheTenOfTheWire)
 	CHECK(!overlay::is_own("OverlayVerticalDualFormat"));
 	CHECK(overlay::is_own("OverlayRoomFlags"));
 	CHECK(overlay::is_own("OverlayRoomLinks"));
-	CHECK(overlay::own_requests().size() == 11);
+	CHECK(overlay::is_own("OverlayLook"));
+	CHECK(overlay::is_own("OverlayClipCut"));
+	CHECK(overlay::own_requests().size() == 20);
 }
 
 OVERLAY_TEST(DockViewGoesToTheNativeDock)
@@ -359,7 +361,8 @@ OVERLAY_TEST(HelloListsVersionsRequestsAndTheWhitelist)
 	CHECK(hello["dock"]["kinds"].size() == 10);
 	CHECK(hello["dock"]["kinds"].back() == "meter");
 	CHECK(hello["events"] ==
-	      json::array({"OverlaySceneItemMoved", "OverlayMultistreamState", "OverlayVerticalState"}));
+	      json::array({"OverlaySceneItemMoved", "OverlayMultistreamState", "OverlayVerticalState", "OverlayCovered",
+			   "OverlayClipsState", "OverlayRoadOpened", "OverlayRoadData", "OverlayRoadClosed"}));
 }
 
 OVERLAY_TEST(HelloNamesTheMultistreamContract)
@@ -367,7 +370,57 @@ OVERLAY_TEST(HelloNamesTheMultistreamContract)
 	json hello = json::parse(overlay::hello_data(overlay::HelloFacts()));
 
 	CHECK(hello["multistream"] == json::parse(R"({"version":2,"local":true})"));
-	CHECK(hello["whitelist"] == 9);
+	CHECK(hello["whitelist"] == 12);
+}
+
+OVERLAY_TEST(HelloNamesTheLookPartsAndTheirRequest)
+{
+	json hello = json::parse(overlay::hello_data(overlay::HelloFacts()));
+	json requests = hello["requests"];
+
+	CHECK(hello["look"] == json::parse(R"({"version":1,"effects":["grade","vhs","night","scan"]})"));
+	CHECK(std::find(requests.begin(), requests.end(), "OverlayLook") != requests.end());
+}
+
+OVERLAY_TEST(OverlayLookGoesToTheLookHandlers)
+{
+	Spy spy;
+	overlay::OwnHandlers handlers = spy.handlers();
+	overlay::OwnRequest request;
+	int applied = 0;
+
+	handlers.looks.open = [] {
+		return true;
+	};
+	handlers.looks.apply = [&applied](const overlay::look::Ask &) {
+		applied++;
+
+		overlay::Answer answer;
+
+		answer.ready = true;
+		answer.code = overlay::SUCCESS_CODE;
+
+		return answer;
+	};
+	request.type = "OverlayLook";
+	request.data = R"({"transition":null,"camera":null})";
+
+	overlay::Answer answer = overlay::handle_own(request, production(), handlers);
+
+	CHECK(overlay::is_own("OverlayLook"));
+	CHECK(answer.code == overlay::SUCCESS_CODE);
+	CHECK(applied == 1);
+	CHECK(spy.shot.empty());
+}
+
+OVERLAY_TEST(OverlayLookWithoutTheFlagIsRefused)
+{
+	Spy spy;
+
+	overlay::Answer answer = run("OverlayLook", json::parse(R"({"transition":null,"camera":null})"), spy);
+
+	CHECK(answer.code == overlay::LIMIT_CODE);
+	CHECK(answer.comment == overlay::look::FLAG_OFF);
 }
 
 OVERLAY_TEST(HelloNamesTheVerticalContract)

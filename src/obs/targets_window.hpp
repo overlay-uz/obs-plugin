@@ -8,6 +8,7 @@
 
 #include "../core/local_targets.hpp"
 #include "../core/room_links.hpp"
+#include "../core/target_holds.hpp"
 
 namespace overlay {
 
@@ -19,6 +20,7 @@ struct DualLine {
 	bool own_enabled = false; // улучшенное вещание включил плагин: «выкл» доступно и без холста
 	bool service_ok = false;  // сервис основного эфира — Twitch с улучшенным вещанием
 	bool asked = false;       // двойной формат заказан, холст ещё ставится
+	bool restart = false;     // включён, но заработает только после перезапуска OBS
 	bool shown = false;       // флаг комнаты `vertical` открыт или есть что выключить
 };
 
@@ -33,8 +35,8 @@ struct TargetsActions {
 	std::function<std::vector<local::StoredTarget>()> list;
 	std::function<std::vector<local::Row>()> rows; // цели с жизнью их выходов
 	std::function<bool()> on_air;                  // идёт эфир: окно только смотрит
-	std::function<std::string(const std::string &id, const local::TargetForm &form)>
-		save; // ключ слова отказа или пусто
+	std::function<SaveAnswer(const std::string &id, const local::TargetForm &form)>
+		save; // отказ (не записана) или заметка (записана)
 	std::function<void(const std::string &id)> remove;
 	std::function<DualLine()> dual;
 	std::function<std::string(bool on)> set_dual;                    // ключ слова отказа или пусто

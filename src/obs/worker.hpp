@@ -40,6 +40,9 @@ public:
 	/* offer — положить кадр запроса; ложь — очередь полна. */
 	bool offer(long long session, const std::string &frame);
 
+	/* answering — жизнь связи, чей запрос выполняется сейчас; спрашивает только он сам, из потока запросов. */
+	long long answering() const { return in_hand; }
+
 	/* forget — связь кончилась: забыть всё, что ещё ждёт. */
 	void forget();
 
@@ -54,6 +57,7 @@ private:
 	std::atomic<bool> running{false};
 	WorkQueue queue;
 	long long session = 0;
+	long long in_hand = 0; // только поток запросов
 	RefusalTally refusals;
 	RefusalTally drops;
 };

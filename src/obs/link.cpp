@@ -213,7 +213,7 @@ void Link::serve(Socket &socket)
 /* end_life — жизнь связи кончилась: запросы и события этой жизни больше никто не ждёт. */
 void Link::end_life()
 {
-	options.ended();
+	options.ended(session);
 
 	std::lock_guard<std::mutex> lock(mutex);
 
@@ -257,6 +257,10 @@ bool Link::flush(Socket &socket)
 		std::lock_guard<std::mutex> lock(mutex);
 
 		frames.swap(outgoing);
+	}
+
+	for (std::string &frame : options.bytes()) {
+		frames.push_back(std::move(frame));
 	}
 
 	for (const std::string &frame : frames) {

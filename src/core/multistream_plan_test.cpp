@@ -7,6 +7,8 @@
 namespace {
 
 namespace multistream = overlay::multistream;
+using multistream::Signal;
+using multistream::State;
 
 multistream::StepFacts ready()
 {
@@ -131,6 +133,41 @@ OVERLAY_TEST(SignalsDriveTheState)
 	CHECK(multistream::next_state(multistream::Signal::ReconnectSuccess, 0) == multistream::State::Live);
 	CHECK(multistream::next_state(multistream::Signal::Stop, 0) == multistream::State::Stopped);
 	CHECK(multistream::next_state(multistream::Signal::Stop, -2) == multistream::State::Failed);
+}
+
+OVERLAY_TEST(ATargetThatConnectsAfterTheStopIsStopped)
+{
+	multistream::LateFacts asked = {Signal::Start, true, false, false};
+	multistream::LateFacts next_air = {Signal::Start, true, true, false};
+	multistream::LateFacts closed = {Signal::Start, false, false, false};
+	multistream::LateFacts returned = {Signal::ReconnectSuccess, true, false, false};
+
+	CHECK(multistream::stops_late(asked));
+	CHECK(multistream::stops_late(next_air));
+	CHECK(multistream::stops_late(closed));
+	CHECK(multistream::stops_late(returned));
+}
+
+OVERLAY_TEST(ATargetOfTheStreamOnAirGoesOn)
+{
+	CHECK(!multistream::stops_late({Signal::Start, false, true, false}));
+	CHECK(!multistream::stops_late({Signal::ReconnectSuccess, false, true, false}));
+	CHECK(!multistream::stops_late({Signal::Stop, true, false, false}));
+	CHECK(!multistream::stops_late({Signal::Reconnect, true, false, false}));
+}
+
+OVERLAY_TEST(ADelayedTargetEndsByItsOwnStop)
+{
+	CHECK(!multistream::stops_late({Signal::Start, true, false, true}));
+}
+
+OVERLAY_TEST(OnlyAConnectingTargetIsLeftToConnect)
+{
+	CHECK(multistream::still_connects(State::Starting));
+	CHECK(!multistream::still_connects(State::Live));
+	CHECK(!multistream::still_connects(State::Reconnecting));
+	CHECK(!multistream::still_connects(State::Stopped));
+	CHECK(!multistream::still_connects(State::Failed));
 }
 
 OVERLAY_TEST(OnlyStoppedAndFailedTargetsAreNotGoing)

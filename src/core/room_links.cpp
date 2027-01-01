@@ -8,37 +8,11 @@ namespace overlay {
 
 namespace {
 
-/* IngestHost — домен приёма площадки: сам домен и любой его поддомен. */
-struct IngestHost {
-	std::string domain;
-	stream::Platform platform;
-};
-
-/* INGEST_HOSTS — хосты приёма из `plugins/rtmp-services/data/services.json` OBS; список только здесь. */
-const std::vector<IngestHost> INGEST_HOSTS = {
-	{"youtube.com", stream::Platform::YouTube},
-	{"twitch.tv", stream::Platform::Twitch},
-	{"contribute.live-video.net", stream::Platform::Twitch},
-	{"global-contribute.live-video.net", stream::Platform::Twitch},
-};
-
 bool link_of(const nlohmann::json &given, const char *name)
 {
 	auto field = given.is_object() ? given.find(name) : given.end();
 
 	return given.is_object() && field != given.end() && field->is_boolean() && field->get<bool>();
-}
-
-bool under(const std::string &host, const std::string &domain)
-{
-	if (host == domain) {
-		return true;
-	}
-
-	bool longer = host.size() > domain.size();
-
-	return longer && host.compare(host.size() - domain.size(), domain.size(), domain) == 0 &&
-	       host[host.size() - domain.size() - 1] == '.';
 }
 
 bool starts_with(const std::string &text, const char *head)
@@ -81,26 +55,15 @@ nlohmann::json room_links_json(const RoomLinks &links)
 	};
 }
 
-std::optional<stream::Platform> ingest_platform(const std::string &url)
-{
-	std::string host = stream::host_of(url);
-
-	for (const IngestHost &known : INGEST_HOSTS) {
-		if (!host.empty() && under(host, known.domain)) {
-			return known.platform;
-		}
-	}
-
-	return std::nullopt;
-}
-
 std::optional<stream::Platform> needed_link(stream::Platform platform, const std::string &url)
 {
-	if (platform == stream::Platform::Custom) {
-		return ingest_platform(url);
+	stream::Platform counted = stream::counted_platform(platform, url);
+
+	if (counted == stream::Platform::Custom) {
+		return std::nullopt;
 	}
 
-	return platform;
+	return counted;
 }
 
 std::optional<stream::Platform> missing_link(stream::Platform platform, const std::string &url, const RoomLinks &links)

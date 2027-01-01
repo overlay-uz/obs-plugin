@@ -43,10 +43,14 @@ MicAim::MicAim()
 
 void MicAim::aim(const MicTarget &target)
 {
-	std::lock_guard<std::mutex> lock(mutex);
+	{
+		std::lock_guard<std::mutex> lock(mutex);
 
-	next = target;
-	waiting = true;
+		next = target;
+		waiting = true;
+	}
+
+	wake.notify_all();
 }
 
 bool MicAim::take(MicTarget &target)
@@ -61,6 +65,56 @@ bool MicAim::take(MicTarget &target)
 	target = next;
 
 	return true;
+}
+
+void MicAim::wait(const std::optional<Clock::time_point> &until)
+{
+	std::unique_lock<std::mutex> lock(mutex);
+	auto called = [this] {
+		return waiting || shut;
+	};
+
+	if (until.has_value()) {
+		wake.wait_until(lock, *until, called);
+	} else {
+		wake.wait(lock, called);
+	}
+}
+
+void MicAim::close()
+{
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+
+		shut = true;
+	}
+
+	wake.notify_all();
+}
+
+bool MicAim::closed()
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	return shut;
+}
+
+std::optional<Clock::time_point> meter_wake(const MeterRest &rest)
+{
+	if (rest.attached) {
+		return rest.next_level;
+	}
+
+	if (rest.off) {
+		return std::nullopt;
+	}
+
+	return std::min(rest.next_attach, rest.next_report);
+}
+
+Clock::time_point next_level_at(Clock::time_point due, Clock::time_point now)
+{
+	return std::max<Clock::time_point>(due + LEVEL_PERIOD, now);
 }
 
 MicStep mic_step(const MicTick &tick)
@@ -83,6 +137,29 @@ void PeakHold::hear(float peak_db)
 float PeakHold::take()
 {
 	return peak.exchange(NOTHING_DB);
+}
+
+bool PagePace::due(float peak_db, Clock::time_point now)
+{
+	if (peak_db >= PAGE_QUIET_DB) {
+		loud_at = now;
+	}
+
+	bool fading = loud_at.has_value() && now - *loud_at < PAGE_TAIL;
+	bool pulse = !sent_at.has_value() || now - *sent_at >= PAGE_PULSE;
+
+	if (!fading && !pulse) {
+		return false;
+	}
+
+	sent_at = now;
+
+	return true;
+}
+
+void PagePace::restart()
+{
+	sent_at.reset();
 }
 
 std::string meter_data(const MeterCounts &counts)

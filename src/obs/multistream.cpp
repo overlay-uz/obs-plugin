@@ -93,19 +93,20 @@ void drop(Running &running, bool force)
 	release_output(running.output);
 }
 
-/* Ticket — какой выход отпустить в задаче потока интерфейса; `alive` ложно — плагина уже нет. */
+/* Ticket — что сделать с выходом в задаче потока интерфейса; `alive` ложно — плагина уже нет. */
 struct Ticket {
 	Multistream *owner;
 	Running *running;
 	std::shared_ptr<std::atomic<bool>> alive;
+	void (Multistream::*work)(Running *running);
 };
 
-void release_task(void *param)
+void ticket_task(void *param)
 {
 	std::unique_ptr<Ticket> ticket(static_cast<Ticket *>(param));
 
 	if (*ticket->alive) {
-		ticket->owner->release_stopped(ticket->running);
+		(ticket->owner->*ticket->work)(ticket->running);
 	}
 }
 
@@ -131,7 +132,7 @@ void Multistream::take_air(multistream::AirEvent event)
 		stop_all(false);
 	}
 
-	if (event == multistream::AirEvent::Started && options.allowed()) {
+	if (event == multistream::AirEvent::Started && starts_allowed(options.flags())) {
 		start_on_air();
 	}
 
@@ -144,10 +145,13 @@ void Multistream::take_air(multistream::AirEvent event)
  * Заметки:
  * - Выход прошлого эфира, чей стоп ещё не пришёл, гасится и отпускается здесь: иначе быстрый новый старт
  *   ответил бы `already`, а поздний стоп снял бы цель на весь эфир.
+ * - Выход, что ещё соединяется, остаётся (`leave_connecting`): его цель стартует, когда он остановится.
  */
 void Multistream::start_on_air()
 {
-	std::vector<std::unique_ptr<Running>> leftovers = take([](const Running &) { return true; });
+	leave_connecting();
+
+	std::vector<std::unique_ptr<Running>> leftovers = take([](const Running &one) { return !one.again; });
 	std::vector<local::StoredTarget> list = targets();
 
 	for (std::unique_ptr<Running> &one : leftovers) {
@@ -165,7 +169,7 @@ void Multistream::start_on_air()
 		auto stored = std::find_if(list.begin(), list.end(),
 					   [&id](const local::StoredTarget &one) { return one.id == id; });
 
-		start_stored(*stored);
+		start_stored(*stored, StartWay::OnAir);
 	}
 }
 
@@ -174,15 +178,33 @@ std::vector<local::StoredTarget> Multistream::targets()
 	return store.config().targets;
 }
 
-/* start_stored — ключ из печати на миг старта; не открылся — цель `failed`. */
-void Multistream::start_stored(const local::StoredTarget &stored)
+/* hold_facts — от чего сейчас зависит старт цели: сервис основного эфира, привязки и флаги комнаты. */
+HoldFacts Multistream::hold_facts()
 {
-	if (local::is_main_target(stored, options.main())) {
-		return;
-	}
+	HoldFacts facts;
 
-	if (missing_link(stored.platform, stored.url, options.links()).has_value()) {
-		obs_log(LOG_INFO, "multistream target %s: its platform is not linked", stored.id.c_str());
+	facts.main = options.main();
+	facts.links = options.links();
+	facts.flags = options.flags();
+
+	return facts;
+}
+
+/*
+ * start_stored — ключ из печати на миг старта; не открылся — цель `failed`.
+ *
+ * Заметки:
+ * - Заслон (`start_hold`: основной эфир, нет привязки, вне тарифа) решается раньше печати и выхода: площадке
+ *   никто не звонит. `start_order_test.cpp` держит этот порядок.
+ */
+void Multistream::start_stored(const local::StoredTarget &stored, StartWay way)
+{
+	Hold hold = start_hold(stored, hold_facts(), way);
+
+	if (hold != Hold::None) {
+		if (hold != Hold::MainStream) {
+			obs_log(LOG_INFO, "multistream target %s: %s", stored.id.c_str(), hold_word(hold));
+		}
 
 		return;
 	}
@@ -276,6 +298,7 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 		return multistream::Result::Failed;
 	}
 
+	fresh->delayed = obs_output_get_delay(fresh->output.output) > 0;
 	hook(started, true);
 
 	{
@@ -303,16 +326,6 @@ multistream::Result Multistream::start_one(const stream::Target &target)
 	return started_own(failed) ? start_shared(target) : multistream::Result::Failed;
 }
 
-/* stop_one — погасить цель сразу и отпустить: правка в эфире перезапускает её тут же. */
-void Multistream::stop_one(const std::string &id)
-{
-	std::vector<std::unique_ptr<Running>> taken = take([&id](const Running &one) { return one.id == id; });
-
-	for (std::unique_ptr<Running> &one : taken) {
-		drop(*one, true);
-	}
-}
-
 void Multistream::stop_all(bool now)
 {
 	exiting = exiting || now;
@@ -336,6 +349,7 @@ void Multistream::stop_all(bool now)
 
 		for (auto &entry : running) {
 			entry.second->asked = true;
+			entry.second->again = false;
 
 			if (multistream::is_going(entry.second->state)) {
 				outputs.push_back(obs_output_get_ref(entry.second->output.output));
@@ -400,8 +414,7 @@ std::vector<local::Row> Multistream::rows()
 {
 	std::vector<local::Row> rows;
 	std::vector<local::StoredTarget> list = targets();
-	local::MainKind main = options.main();
-	RoomLinks links = options.links();
+	HoldFacts facts = hold_facts();
 	std::lock_guard<std::mutex> lock(mutex);
 
 	for (const local::StoredTarget &target : list) {
@@ -415,8 +428,7 @@ std::vector<local::Row> Multistream::rows()
 		row.live.kbps = row.live.running && row.live.state == multistream::State::Live ? known->second->kbps
 											       : -1;
 		row.live.code = code != codes.end() ? code->second : 0;
-		row.live.main_stream = local::is_main_target(target, main);
-		row.live.unlinked = missing_link(target.platform, target.url, links).has_value();
+		put_holds(target, facts, row.live);
 		picture_live(target, row.live);
 		rows.push_back(row);
 	}
@@ -426,6 +438,8 @@ std::vector<local::Row> Multistream::rows()
 
 void Multistream::on_signal(Running *signalled, multistream::Signal signal, int code)
 {
+	bool late = false;
+
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		auto known = running.find(signalled->id);
@@ -435,6 +449,7 @@ void Multistream::on_signal(Running *signalled, multistream::Signal signal, int 
 		}
 
 		signalled->state = multistream::next_state(signal, code);
+		late = multistream::stops_late({signal, signalled->asked, air_open, signalled->delayed});
 
 		if (signal == Signal::Stop && code != 0) {
 			codes[signalled->id] = code;
@@ -443,8 +458,14 @@ void Multistream::on_signal(Running *signalled, multistream::Signal signal, int 
 
 	tell();
 
+	if (late) {
+		obs_queue_task(OBS_TASK_UI, ticket_task, new Ticket{this, signalled, alive, &Multistream::stop_late},
+			       false);
+	}
+
 	if (signal == Signal::Stop) {
-		obs_queue_task(OBS_TASK_UI, release_task, new Ticket{this, signalled, alive}, false);
+		obs_queue_task(OBS_TASK_UI, ticket_task,
+			       new Ticket{this, signalled, alive, &Multistream::release_stopped}, false);
 	}
 }
 
@@ -458,7 +479,11 @@ void Multistream::release_stopped(Running *stopped)
 	}
 
 	for (std::unique_ptr<Running> &one : taken) {
-		restart_shared(one->own && !one->asked ? one->id : "");
+		if (one->again) {
+			start_again(one->id);
+		} else {
+			restart_shared(one->own && !one->asked ? one->id : "");
+		}
 	}
 
 	tell();

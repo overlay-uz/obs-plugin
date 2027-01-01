@@ -59,6 +59,7 @@ OVERLAY_TEST(EveryEventOfThePlanIsForwarded)
 		"OverlaySceneItemMoved",
 		"OverlayMultistreamState",
 		"OverlayVerticalState",
+		"OverlayCovered",
 	};
 
 	for (const char *type : forwarded) {

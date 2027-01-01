@@ -75,6 +75,7 @@ void CanvasDock::listen_menu(QWidget *widget)
  *
  * Заметки:
  * - Как у превью OBS, всё лишнее — в меню правого щелчка: на самой картинке нет ни кнопки, ни рамки.
+ * - Меню живёт в куче и удаляется само, без своего `exec`: закрытый флаг комнаты убирает док вместе с открытым меню.
  */
 void CanvasDock::menu(const QPoint &where)
 {
@@ -82,9 +83,9 @@ void CanvasDock::menu(const QPoint &where)
 		return;
 	}
 
-	QMenu popup(panel);
-	QAction *fit_action = popup.addAction(text_of("Preview.Fit"));
-	QMenu *zones_menu = popup.addMenu(text_of("Preview.Zones"));
+	QMenu *popup = new QMenu(panel);
+	QAction *fit_action = popup->addAction(text_of("Preview.Fit"));
+	QMenu *zones_menu = popup->addMenu(text_of("Preview.Zones"));
 	QActionGroup *group = new QActionGroup(zones_menu);
 	zones::Pick current = store->config().preview_zones;
 
@@ -101,7 +102,8 @@ void CanvasDock::menu(const QPoint &where)
 		QObject::connect(action, &QAction::triggered, panel, [this, pick] { pick_zones(pick); });
 	}
 
-	popup.exec(where);
+	popup->setAttribute(Qt::WA_DeleteOnClose);
+	popup->popup(where);
 }
 
 /* pick_zones — зоны над картинкой со следующего кадра, и выбор — в `config.json`. */

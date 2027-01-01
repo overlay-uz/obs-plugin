@@ -4,6 +4,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include "clip_requests.hpp"
+#include "frame.hpp"
+
 namespace overlay {
 
 namespace {
@@ -26,6 +29,10 @@ struct PerMinute {
 const PerMinute PER_MINUTE[] = {
 	{"OverlaySetupScene", 6},    // каждое нажатие «Поставить в OBS» — два источника
 	{"OverlayVerticalSetup", 6}, // каждая постановка вертикали сервером
+	{"OverlayLook", 6},          // каждая смена частей оформления: файл стингера и фильтр камеры
+	{clip::WANT_REQUEST, 30},    // слово «держать буфер» после каждого hello и каждой смены настройки
+	{clip::SAVE_REQUEST, 30},    {clip::DROP_REQUEST, 30},
+	{clip::CUT_REQUEST, 30},     {clip::FOLDER_REQUEST, 6}, // каждое нажатие «Показать в папке»
 };
 
 /* Window — окно счёта: отметки, предел и длина окна. */
@@ -49,13 +56,6 @@ bool take_mark(const Window &window, Clock::time_point now)
 	window.marks.push_back(now);
 
 	return true;
-}
-
-json parsed_object(const std::string &text)
-{
-	json value = json::parse(text, nullptr, false, false);
-
-	return value.is_object() ? value : json::object();
 }
 
 /*

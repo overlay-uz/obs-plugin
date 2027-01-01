@@ -3,6 +3,7 @@
 #include "target_form.hpp"
 
 #include <algorithm>
+#include <memory>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -11,6 +12,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPointer>
 
 #include <obs-module.h>
 
@@ -182,13 +184,13 @@ const int FORM_WIDTH_CHARS = 68; // ширина окна правки в сре
 bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &form)
 {
 	const local::StoredTarget *current = context.current;
-	QDialog dialog(parent);
-	QFormLayout *layout = new QFormLayout(&dialog);
-	FormFields fields = fields_of(&dialog, context);
-	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+	QPointer<QDialog> dialog = new QDialog(parent);
+	QFormLayout *layout = new QFormLayout(dialog);
+	FormFields fields = fields_of(dialog, context);
+	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
 
-	dialog.setWindowTitle(current == nullptr ? word("Targets.Add") : word("Targets.Edit"));
-	dialog.setMinimumWidth(dialog.fontMetrics().averageCharWidth() * FORM_WIDTH_CHARS);
+	dialog->setWindowTitle(current == nullptr ? word("Targets.Add") : word("Targets.Edit"));
+	dialog->setMinimumWidth(dialog->fontMetrics().averageCharWidth() * FORM_WIDTH_CHARS);
 	layout->addRow(word("Targets.Platform"), fields.platform);
 	layout->addRow(word("Targets.Name"), fields.name);
 	layout->addRow(word("Targets.Url"), fields.url);
@@ -203,15 +205,18 @@ bool ask_form(QWidget *parent, const FormContext &context, local::TargetForm &fo
 	follow_platform(layout, fields);
 
 	for (QComboBox *box : {fields.platform, fields.canvas}) {
-		QObject::connect(box, &QComboBox::currentIndexChanged, &dialog, [layout, fields, &dialog](int) {
+		QObject::connect(box, &QComboBox::currentIndexChanged, dialog, [layout, fields, dialog](int) {
 			follow_platform(layout, fields);
-			dialog.adjustSize();
+			dialog->adjustSize();
 		});
 	}
-	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 
-	if (dialog.exec() != QDialog::Accepted) {
+	int result = dialog->exec();
+	std::unique_ptr<QDialog> alive(dialog); // пусто — форму удалила OBS
+
+	if (alive == nullptr || result != QDialog::Accepted) {
 		return false;
 	}
 

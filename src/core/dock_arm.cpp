@@ -4,10 +4,11 @@
 
 namespace overlay::dock {
 
-Press Arming::press(const std::string &pressed, Clock::time_point now)
+Press Arming::press(const std::string &pressed, const std::string &about, Clock::time_point now)
 {
-	if (!armed(pressed, now)) {
+	if (!armed(pressed, about, now)) {
 		id = pressed;
+		arg = about;
 		at = now;
 		on = true;
 
@@ -23,9 +24,9 @@ Press Arming::press(const std::string &pressed, Clock::time_point now)
 	return Press::Fire;
 }
 
-bool Arming::armed(const std::string &asked, Clock::time_point now) const
+bool Arming::armed(const std::string &asked, const std::string &about, Clock::time_point now) const
 {
-	return on && id == asked && now - at < CONFIRM_TIME;
+	return on && id == asked && arg == about && now - at < CONFIRM_TIME;
 }
 
 std::optional<Clock::time_point> Arming::ends() const
@@ -41,6 +42,7 @@ void Arming::clear()
 {
 	on = false;
 	id.clear();
+	arg.clear();
 }
 
 } // namespace overlay::dock

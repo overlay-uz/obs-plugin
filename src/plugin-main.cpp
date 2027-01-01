@@ -8,6 +8,8 @@
 #include <plugin-support.h>
 
 #include "obs/app.hpp"
+#include "obs/run_mark.hpp"
+#include "obs/safe_start.hpp"
 
 /*
  * Плагин overlay.uz для OBS: привязка кодом, связь с сервером, белый список запросов, док и уровень
@@ -27,6 +29,7 @@ OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 namespace {
 
 overlay::App app;
+overlay::RunMark run;
 
 /* Twin — поиск другой загруженной копии этого модуля: имя его файла и найдена ли она. */
 struct Twin {
@@ -43,6 +46,12 @@ void look_for_twin(void *param, obs_module_t *module)
 	    std::strcmp(file, twin->file) == 0) {
 		twin->found = true;
 	}
+}
+
+/* try_again — кнопка безопасного запуска: следующий запуск обычный. */
+void try_again()
+{
+	run.try_again();
 }
 
 bool has_twin()
@@ -64,6 +73,12 @@ bool obs_module_load(void)
 		return false;
 	}
 
+	run.begin();
+
+	if (run.safe()) {
+		return true;
+	}
+
 	curl_global_init(CURL_GLOBAL_DEFAULT);
 
 	app.load();
@@ -73,12 +88,23 @@ bool obs_module_load(void)
 
 void obs_module_post_load(void)
 {
+	run.reach(overlay::run::Stage::PostLoad);
+
+	if (run.safe()) {
+		overlay::add_safe_dock(try_again);
+
+		return;
+	}
+
 	app.post_load();
 }
 
 void obs_module_unload(void)
 {
-	app.unload();
+	if (!run.safe()) {
+		app.unload();
+		curl_global_cleanup();
+	}
 
-	curl_global_cleanup();
+	run.end();
 }

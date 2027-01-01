@@ -67,6 +67,13 @@ size_t json_depth(const std::string &text)
 	return deepest;
 }
 
+json parsed_object(const std::string &text)
+{
+	json value = json::parse(text, nullptr, false, false);
+
+	return value.is_object() ? value : json::object();
+}
+
 std::string json_text(const json &object, const char *name)
 {
 	auto field = object.find(name);

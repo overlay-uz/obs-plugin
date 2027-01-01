@@ -3,9 +3,7 @@
 #pragma once
 
 #include <atomic>
-#include <condition_variable>
 #include <functional>
-#include <mutex>
 #include <string>
 #include <thread>
 
@@ -26,10 +24,11 @@ struct MeterOptions {
  *
  * Заметки:
  * - Вход ищется по uuid или каналу вывода, не по имени: имя общего входа OBS переводит. Входа нет —
- *   поток ищет его снова раз в 2 с.
+ *   поток ищет его снова раз в 2 с. Цель `off` отпускает вход и усыпляет поток до следующей цели.
  * - Звуковой поток OBS только кладёт пик (`PeakHold`); вызов obs-websocket идёт из своего потока.
- * - Странице — `overlay-mic` каждые 40 мс, серверу — `PluginMeter` раз в секунду с пиком секунды.
- *   Цель `off` отпускает вход: событий странице нет, `PluginMeter` идёт с `listening: false`.
+ * - Странице — `overlay-mic` каждые 40 мс, а в тишине раз в секунду (`PagePace`); серверу — `PluginMeter`
+ *   раз в секунду с пиком секунды.
+ *   На `off` событий странице нет, а `PluginMeter` уходит один раз с `listening: false`.
  */
 class Meter {
 public:
@@ -47,10 +46,12 @@ public:
 
 private:
 	void run();
+	void tick(Clock::time_point now);
 	void attach();
 	void detach();
 	void detach_if_gone();
-	void take_retarget();
+	void take_retarget(Clock::time_point now);
+	void take_level(float peak_db, Clock::time_point now);
 	void send_level(float peak_db);
 	void report_rate();
 
@@ -60,13 +61,12 @@ private:
 	MeterOptions options;
 	MicAim aim;
 	MicTarget mic;
+	MeterRest rest;
 	std::thread thread;
-	std::mutex mutex;
-	std::condition_variable wake;
-	std::atomic<bool> running{false};
 	obs_volmeter_t *volmeter = nullptr;
 	obs_weak_source_t *source = nullptr;
 	PeakHold hold;
+	PagePace pace;
 	std::atomic<float> shown{0.0f}; // уровень последнего отрезка; входа нет — 0
 	long long sequence = 0;
 	int sent = 0;

@@ -175,8 +175,16 @@ struct DualFacts {
 	bool enabled = false;            // `Stream1/EnableMultitrackVideo`
 	std::string extra_canvas;        // `Stream1/MultitrackExtraCanvas`
 	std::string our_uuid;            // uuid нашего холста
+	bool extra_alive = false;        // холст `extra_canvas` сейчас есть в OBS, наш он или нет
 	bool own = false;                // `OverlayUz/DualFormatOwn` профиля: `EnableMultitrackVideo` включал плагин
+	bool own_noted = false;          // `DualFormatOwn` в профиле есть: двойной формат здесь когда-то ставил плагин
+	std::string written;             // `OverlayUz/DualFormatCanvas`: последний uuid, что записал плагин
+	bool waits = false;              // `OverlayUz/DualFormatWaits`: двойной формат снят до возвращения холста
+	bool built_enabled = true; // улучшенное вещание было включено, когда OBS в этом запуске ставил свои выходы
 };
+
+/* NOTHING_WRITTEN — `DualFormatCanvas` профиля 0.6–0.7.x, где нашего uuid не нашлось: дальше профиль не «старый». */
+const char *const NOTHING_WRITTEN = "none";
 
 /* DualPlan — что записать в профиль; `code` не 0 — ничего, отказ. */
 struct DualPlan {
@@ -186,6 +194,8 @@ struct DualPlan {
 	bool set_canvas = false;
 	bool remove_canvas = false;
 	bool own = false;
+	std::string written;
+	bool waits = false;
 };
 
 /*
@@ -198,13 +208,43 @@ struct DualPlan {
 DualPlan dual_plan(const DualFacts &facts);
 
 /*
- * plan_writes — меняет ли план профиль: ключи OBS или своё `DualFormatOwn`.
+ * follow_plan — двойной формат вслед за холстом: наш uuid в профиле не должен пережить наш холст.
+ *
+ * Заметки:
+ * - OBS не начинает эфир, если холста из профиля нет, а холст живёт в коллекции сцен: другой наш холст — новый
+ *   uuid, никакого — ключ и включённое плагином улучшенное вещание уходят, и метка `waits` вернёт их с холстом.
+ * - Чужой uuid не трогается никогда. В профиле 0.6–0.7.x (`DualFormatOwn` есть, `DualFormatCanvas` нет) своим
+ *   считается и uuid, которого в OBS нет: иначе эфир остался бы запертым.
+ */
+DualPlan follow_plan(const DualFacts &facts);
+
+/*
+ * plan_writes — меняет ли план профиль: ключи OBS или своё из `OverlayUz`.
  *
  * Заметки:
  * - План без перемен ничего не пишет: «вкл» поверх включённого стримером улучшенного вещания не
  *   делает его «нашим».
  */
 bool plan_writes(const DualFacts &facts, const DualPlan &plan);
+
+/*
+ * outputs_see — включено ли улучшенное вещание для выходов OBS, когда профиль загружен или сменён; `facts.built_enabled`
+ * — каким выходы видели его до того.
+ *
+ * Заметки:
+ * - Копию и переименование профиля OBS тоже называет сменой, но выходов не ставит (`rebuilt` ложно): в копии того же
+ *   профиля они видят то же, что видели, а в новом профиле улучшенного вещания нет.
+ */
+bool outputs_see(const DualFacts &facts, bool rebuilt);
+
+/*
+ * dual_waits_for_restart — двойной формат включён, а заработает только после перезапуска OBS.
+ *
+ * Заметки:
+ * - `EnableMultitrackVideo` OBS читает, лишь когда ставит свои выходы: включённое плагином позже он до перезапуска не
+ *   видит. Включённое самим стримером OBS подхватил, сохраняя настройки.
+ */
+bool dual_waits_for_restart(const DualFacts &facts);
 
 /* dual_word — `on`, `off` или `unavailable` для `OverlayVerticalState` и ответа. */
 const char *dual_word(const DualFacts &facts);

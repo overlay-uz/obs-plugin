@@ -15,12 +15,13 @@ namespace overlay {
  * Заметки:
  * - Только из потока интерфейса и только вне эфира: OBS читает оба ключа при старте эфира, а окно
  *   настроек пишет тот же профиль.
- * - `DualFormatOwn` лежит в самом профиле (`OverlayUz`): у каждого профиля OBS своё улучшенное вещание.
- * - Решение — `vertical::dual_plan`: здесь только чтение и запись профиля. Ключ сервиса не читается и
+ * - Своё (`DualFormatOwn`, `DualFormatCanvas`, `DualFormatWaits`) лежит в самом профиле, в `OverlayUz`: у каждого
+ *   профиля OBS своё улучшенное вещание.
+ * - Решение — `vertical::dual_plan` и `follow_plan`: здесь только чтение и запись профиля. Ключ сервиса не читается и
  *   никуда не идёт: плагину нужно лишь, есть ли у сервиса `multitrack_video_configuration_url`.
  */
 
-/* dual_facts — профиль и сервис OBS сейчас, и своё `OverlayUz/DualFormatOwn` этого профиля; `on` — от вызывающего. */
+/* dual_facts — профиль и сервис OBS сейчас, и своё `OverlayUz` этого профиля; `on` — от вызывающего. */
 vertical::DualFacts dual_facts(const std::string &canvas_uuid);
 
 /* apply_dual — записать план в профиль, только если он что-то меняет; ответ `{dualFormat}` или отказ плана. */

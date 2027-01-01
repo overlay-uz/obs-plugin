@@ -13,6 +13,7 @@
 #include <QString>
 
 #include "../core/dock_actions.hpp"
+#include "../core/dock_alarm.hpp"
 #include "../core/dock_arm.hpp"
 #include "../core/dock_ids.hpp"
 #include "../core/dock_time.hpp"
@@ -42,8 +43,8 @@ struct NativeSetup {
 	std::vector<dock::DockInfo> docks;
 	std::vector<dock::DockInfo> remembered;
 	bool cues = true;
-	std::function<float()> mic_level; // уровень измерителя микрофона для элемента `meter`
-	std::string configure_url;        // «Настроить»: карточка «Док в OBS» панели; пусто — кнопки нет
+	std::function<float()> mic_level;           // уровень измерителя микрофона для элемента `meter`
+	std::function<std::string()> configure_url; // «Настроить»: карточка «Док в OBS» панели; пусто — кнопки нет
 };
 
 /*
@@ -65,6 +66,9 @@ public:
 
 	/* add_docks — завести доки OBS в `post_load`, до того как OBS вернёт раскладку. */
 	void add_docks(const NativeSetup &setup, NativeOptions options);
+
+	/* take_settings — настройки, что прочитались, когда доки уже заведены: запомненные доки и сигналы. */
+	void take_settings(const std::vector<dock::DockInfo> &known, bool cues_on);
 
 	/* place — первый показ доков справа вкладками; ответ — новый список `placed`. */
 	std::vector<std::string> place(const std::vector<std::string> &placed);
@@ -108,6 +112,8 @@ private:
 	void wake();
 	void schedule();
 	void refresh();
+	void sound(Clock::time_point now);
+	QString alarm_text(Clock::time_point now) const;
 	void show_notes(const char *key);
 	ViewPanel *panel_of(const std::string &dock_id) const;
 	QDockWidget *obs_dock(const std::string &dock_id) const;
@@ -125,9 +131,11 @@ private:
 	dock::Actions actions;
 	dock::Arming arming;
 	dock::ServerClock clock;
-	dock::LinkWatch watch;
+	dock::ServerAlarm server;
 	QString data_time;
 	bool cues = true;
+	bool on_web = false;     // сервер отдал этой комнате веб-док: о сервере звучит он
+	float hub_volume = 1.0F; // громкость `dock-hub` из последнего сигнала сервера
 	long long cues_heard = 0;
 };
 

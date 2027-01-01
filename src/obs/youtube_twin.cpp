@@ -283,7 +283,7 @@ void on_item(void *param, calldata_t *data)
 
 } // namespace
 
-YoutubeTwin::YoutubeTwin(AppOrigin given) : origin(std::move(given)) {}
+YoutubeTwin::YoutubeTwin(std::function<AppOrigin()> given) : origin(std::move(given)) {}
 
 YoutubeTwin::~YoutubeTwin()
 {
@@ -297,7 +297,7 @@ void YoutubeTwin::listen(std::function<void(TwinChange change)> given)
 
 obs_source_t *YoutubeTwin::build(obs_source_t *program)
 {
-	youtube::TwinPlan plan = youtube::plan_twin(node_of(program, 0), origin);
+	youtube::TwinPlan plan = youtube::plan_twin(node_of(program, 0), origin());
 
 	unwatch();
 	forget_items();
@@ -461,7 +461,7 @@ bool YoutubeTwin::patch(const std::string &scene_uuid, int64_t item_id)
 
 std::string YoutubeTwin::signature(obs_source_t *program)
 {
-	youtube::TwinPlan plan = youtube::plan_twin(node_of(program, 0), origin);
+	youtube::TwinPlan plan = youtube::plan_twin(node_of(program, 0), origin());
 	std::string text = youtube::plan_signature(plan);
 
 	for (const std::string &uuid : plan.scenes) {

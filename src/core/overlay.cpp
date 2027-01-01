@@ -7,7 +7,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include "clip_state.hpp"
 #include "config.hpp"
+#include "cover_state.hpp"
 #include "events.hpp"
 #include "frame.hpp"
 #include "stream_target.hpp"
@@ -191,11 +193,13 @@ const std::vector<std::string> &own_requests()
 	static const std::vector<std::string> names = [] {
 		std::vector<std::string> list = {
 			"OverlayDock",       "OverlayMic",       "OverlayNotice",    "OverlayCameraShot",
-			"OverlaySetupScene", ROOM_FLAGS_REQUEST, ROOM_LINKS_REQUEST,
+			"OverlaySetupScene", ROOM_FLAGS_REQUEST, ROOM_LINKS_REQUEST, look::REQUEST,
 		};
 
 		list.insert(list.end(), dock::request_names().begin(), dock::request_names().end());
 		list.insert(list.end(), vertical::request_names().begin(), vertical::request_names().end());
+		list.insert(list.end(), clip::request_names().begin(), clip::request_names().end());
+		list.insert(list.end(), road::request_names().begin(), road::request_names().end());
 
 		return list;
 	}();
@@ -230,6 +234,18 @@ Answer handle_own(const OwnRequest &request, const AppOrigin &origin, const OwnH
 
 	if (vertical::is_vertical_request(type)) {
 		return vertical::handle_request({type, request.data, origin}, handlers.verticals);
+	}
+
+	if (clip::is_clip_request(type)) {
+		return clip::handle_request(type, request.data, handlers.clips);
+	}
+
+	if (road::is_road_request(type)) {
+		return road::handle_request(type, request.data, handlers.roads);
+	}
+
+	if (type == look::REQUEST) {
+		return look::handle_request({request.data, origin}, handlers.looks);
 	}
 
 	if (type == "OverlayDock") {
@@ -281,6 +297,13 @@ void DockPage::revoke()
 
 std::string hello_data(const HelloFacts &facts)
 {
+	json events = json::array(
+		{MOVED_EVENT, stream::STATE_EVENT, vertical::STATE_EVENT, cover::STATE_EVENT, clip::STATE_EVENT});
+
+	for (const std::string &name : road::event_names()) {
+		events.push_back(name);
+	}
+
 	json data = {
 		{"obs", facts.obs},
 		{"plugin", facts.plugin},
@@ -291,7 +314,7 @@ std::string hello_data(const HelloFacts &facts)
 		{"requests", own_requests()},
 		{"whitelist", WHITELIST_VERSION},
 		{"locale", facts.locale},
-		{"events", json::array({MOVED_EVENT, stream::STATE_EVENT, vertical::STATE_EVENT})},
+		{"events", events},
 		{"dock",
 		 {
 			 {"version", dock::DOCK_VERSION},
@@ -307,6 +330,8 @@ std::string hello_data(const HelloFacts &facts)
 			 {"version", VERTICAL_VERSION},
 			 {"kinds", {"canvas", "dual-format"}},
 		 }},
+		{"look", look::hello_part()},
+		{"clips", clip::hello_part()},
 	};
 
 	return data.dump();

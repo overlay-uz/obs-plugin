@@ -6,8 +6,11 @@
 #include <string>
 #include <vector>
 
+#include "clip_requests.hpp"
 #include "dispatch.hpp"
 #include "dock_requests.hpp"
+#include "look_parts.hpp"
+#include "roads.hpp"
 #include "room_flags.hpp"
 #include "room_links.hpp"
 #include "setup.hpp"
@@ -24,7 +27,7 @@ namespace overlay {
  *   только то, что плагин назвал в `PluginHello`; незнакомое плагин отвергает кодом 900.
  */
 
-const int WHITELIST_VERSION = 9; // растёт с каждой правкой белого списка и лимитов
+const int WHITELIST_VERSION = 12; // растёт с каждой правкой белого списка и лимитов
 
 /* own_requests — имена своих запросов: они же уходят в `PluginHello`. */
 const std::vector<std::string> &own_requests();
@@ -54,6 +57,9 @@ struct OwnHandlers {
 	std::function<Answer(const setup::Ask &ask)> setup_scene;
 	dock::DockHandlers native;
 	vertical::VerticalHandlers verticals;
+	look::LookHandlers looks;
+	clip::ClipHandlers clips;
+	road::RoadHandlers roads;
 	std::function<void(const RoomFlags &flags)> room_flags;
 	std::function<void(const RoomLinks &links)> room_links;
 };
@@ -108,7 +114,7 @@ struct HelloFacts {
 
 /*
  * hello_data — данные `PluginHello`: версии, готовность, свои запросы и события, версия белого списка,
- * язык OBS и виды элементов родного дока.
+ * язык OBS, виды элементов родного дока и части оформления (`look`: версия и эффекты фильтра камеры).
  *
  * Заметки:
  * - `cef` — `panel-<версия>` интерфейса панели obs-browser, пусто — панели нет: версию самого CEF

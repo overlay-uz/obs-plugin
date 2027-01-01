@@ -76,6 +76,9 @@ const size_t DEPTH_LIMIT = 16; // вложенность кадра сервер
  */
 size_t json_depth(const std::string &text);
 
+/* parsed_object — текст JSON как объект; не разобрался или не объект — пустой. */
+nlohmann::json parsed_object(const std::string &text);
+
 /* json_text — строковое поле объекта; его нет или оно не строка — пусто. */
 std::string json_text(const nlohmann::json &object, const char *name);
 

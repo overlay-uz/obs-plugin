@@ -10,22 +10,32 @@
 
 #include <obs-frontend-api.h>
 
+#include "../core/clip_state.hpp"
+#include "../core/cover_state.hpp"
 #include "../core/dock_view.hpp"
 #include "../core/events.hpp"
 #include "../core/latest.hpp"
 #include "../core/limits.hpp"
+#include "clips.hpp"
+#include "cover_watch.hpp"
 #include "cues.hpp"
 #include "dock.hpp"
 #include "dock_native.hpp"
 #include "link.hpp"
+#include "look_parts.hpp"
 #include "meter.hpp"
 #include "moves.hpp"
 #include "pairing.hpp"
+#include "roads.hpp"
+#include "scene_hold.hpp"
 #include "store.hpp"
 #include "streams.hpp"
 #include "worker.hpp"
 
 namespace overlay {
+
+/* say_line — строка в журнал OBS. */
+void say_line(const std::string &line);
 
 /*
  * App — плагин целиком: настройки, связь, поток запросов, привязка, измеритель и доки.
@@ -49,6 +59,8 @@ public:
 	void unload();
 
 private:
+	void take_server();
+	void take_late_settings(enum obs_frontend_event event);
 	void finished_loading();
 	void shut_down();
 	void add_dock();
@@ -69,13 +81,22 @@ private:
 	Store store;
 	Link link;
 	Worker worker;
+	Roads roads{say_line};
 	Pairing pairing;
 	Meter meter;
 	SceneMoves moves{[this](const std::string &data) {
 		on_event(MOVED_EVENT, data.c_str());
 	}};
+	CoverWatch cover{[this](const std::string &data) {
+		on_event(cover::STATE_EVENT, data.c_str());
+	}};
 	Cues cues;
 	Streams streams{store};
+	LookParts looks{store};
+	Clips clips{store, [this](const std::string &data) {
+			    on_event(clip::STATE_EVENT, data.c_str());
+		    }};
+	SceneHold scene_hold;
 	QPointer<DockPanel> dock;
 	NativeDocks native;
 	LatestSlot<dock::View> next_view; // вид, который ещё не нарисован: только самый новый
